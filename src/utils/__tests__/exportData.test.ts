@@ -6,6 +6,7 @@ import {
   exportToCSV,
   exportToJSON,
   sanitizeExportValue,
+  neutralizeSpreadsheetFormula,
 } from '../exportData';
 
 describe('filterByDateRange', () => {
@@ -117,6 +118,82 @@ describe('formatAsCSV', () => {
     expect(values[3]).toBe('""'); // discountRate (NaN) -> ""
     expect(values[4]).toBe('"[MASKED]"'); // privateKey ([MASKED]) -> "[MASKED]"
     expect(values[7]).toBe('"0"'); // realZeroAmount (0) -> "0"
+  });
+});
+
+// ─── #1414: spreadsheet formula injection ──────────────────────────────────────
+
+describe('neutralizeSpreadsheetFormula', () => {
+  it.each([
+    ['=HYPERLINK("http://evil.example","Pay here")'],
+    ['=1+1'],
+    ['+SUM(A1:A9)'],
+    ['-2+3+cmd|\' /C calc\'!A0'],
+    ['@SUM(A1)'],
+    ['\t=1+1'],
+    ['\r=1+1'],
+    ['\uFF1D1+1'],
+    ['\uFF0B1+1'],
+    ['\uFF0D1+1'],
+    ['\uFF201+1'],
+  ])('prefixes formula-leading text %j with a single quote', (input) => {
+    expect(neutralizeSpreadsheetFormula(input)).toBe(`'${input}`);
+  });
+
+  it.each([['  =1+1'], ['\u00A0=1+1'], ['\uFEFF=1+1'], ['\u0000=1+1'], ['\n@SUM(A1)']])(
+    'looks past leading whitespace/control characters in %j',
+    (input) => {
+      expect(neutralizeSpreadsheetFormula(input)).toBe(`'${input}`);
+    }
+  );
+
+  it.each([['-1250.50'], ['+3'], ['-0'], ['-.5'], ['1e-6'], ['-1,234.56'], [' -42 ']])(
+    'keeps the numeric literal %j unchanged',
+    (input) => {
+      expect(neutralizeSpreadsheetFormula(input)).toBe(input);
+    }
+  );
+
+  it.each([[''], ['-'], ['='], ['Acme Ltd'], ['[MASKED]'], ['***'], ['Unavailable'], ['a=b']])(
+    'leaves non-formula text %j unchanged',
+    (input) => {
+      expect(neutralizeSpreadsheetFormula(input)).toBe(input);
+    }
+  );
+
+  it('does not treat text that merely contains digits after a sign as numeric', () => {
+    expect(neutralizeSpreadsheetFormula('-1+1')).toBe("'-1+1");
+    expect(neutralizeSpreadsheetFormula('-12 ACME')).toBe("'-12 ACME");
+  });
+});
+
+describe('formatAsCSV formula injection hardening (#1414)', () => {
+  it('serializes a malicious counterparty name as inert text', () => {
+    const csv = formatAsCSV([{ payer: '=HYPERLINK("http://evil.example","x")', amount: 10 }], [
+      'payer',
+      'amount',
+    ]);
+    // Leading quote neutralizes the formula; embedded quotes are still escaped.
+    expect(csv).toBe(
+      'payer,amount\n"\'=HYPERLINK(""http://evil.example"",""x"")","10"'
+    );
+  });
+
+  it('keeps negative numbers and numeric strings numeric', () => {
+    const csv = formatAsCSV([{ net: -1250.5, netText: '-1250.50', big: BigInt(-7) }], [
+      'net',
+      'netText',
+      'big',
+    ]);
+    expect(csv).toBe('net,netText,big\n"-1250.5","-1250.50","-7"');
+  });
+
+  it('keeps null/NaN behaviour and masked values while neutralizing formulas', () => {
+    const csv = formatAsCSV(
+      [{ a: null, b: Number.NaN, c: '[MASKED]', d: '+cmd', e: true }],
+      ['a', 'b', 'c', 'd', 'e']
+    );
+    expect(csv).toBe('a,b,c,d,e\n"","","[MASKED]","\'+cmd","true"');
   });
 });
 

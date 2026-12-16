@@ -57,6 +57,84 @@ export function sanitizeExportValue(val: unknown): unknown {
   return val;
 }
 
+/**
+ * Characters that make spreadsheet applications (Excel, LibreOffice Calc,
+ * Google Sheets, Numbers) treat a CSV cell as a formula when they appear at
+ * the start of the cell, including the full-width forms some locales accept.
+ * Tab and carriage return are included because they can also trigger formula
+ * evaluation when they lead a cell.
+ */
+const FORMULA_TRIGGER_CHARS = new Set([
+  '=',
+  '+',
+  '-',
+  '@',
+  '\t',
+  '\r',
+  '\uFF1D', // ＝ full-width equals
+  '\uFF0B', // ＋ full-width plus
+  '\uFF0D', // － full-width hyphen-minus
+  '\uFF20', // ＠ full-width commercial at
+]);
+
+/**
+ * Leading characters spreadsheet programs may skip before deciding whether a
+ * cell is a formula: whitespace (incl. non-breaking/BOM) and C0/C1 controls.
+ */
+const IGNORABLE_LEADING_CHARS = /^[\s\u0000-\u001F\u007F-\u009F\u00A0\uFEFF]*/;
+
+/**
+ * A plain numeric literal such as `-1250.50`, `+3`, `1e-6` or `-1,234.56`.
+ * These are data, not formulas, so they are exported unchanged even when
+ * they start with `-` or `+` (e.g. negative financial amounts sent as text).
+ */
+const NUMERIC_LITERAL =
+  /^[+-]?(?:\d{1,3}(?:,\d{3})+|\d+)?(?:\.\d+)?(?:[eE][+-]?\d+)?$/;
+
+function isNumericLiteral(text: string): boolean {
+  const trimmed = text.trim();
+  return trimmed !== '' && /\d/.test(trimmed) && NUMERIC_LITERAL.test(trimmed);
+}
+
+/**
+ * Neutralizes text that a spreadsheet could interpret as a formula (#1414).
+ *
+ * If the first meaningful character (after any leading whitespace or control
+ * characters) is a formula trigger, or the cell itself starts with a tab or
+ * carriage return, the value is prefixed with a single quote (`'`), which
+ * spreadsheet applications treat as "this cell is text". Plain numeric
+ * literals are returned unchanged so negative amounts stay numeric.
+ *
+ * Tradeoff: the prefixed text is visible in the exported file, so a value such
+ * as `=SUM(A1)` is exported as `'=SUM(A1)`. The original characters are kept
+ * after the prefix; nothing is removed or rewritten.
+ */
+export function neutralizeSpreadsheetFormula(text: string): string {
+  // A lone trigger character (e.g. a "-" placeholder) cannot form a formula.
+  if (text.trim().length <= 1 || isNumericLiteral(text)) return text;
+  const leading = IGNORABLE_LEADING_CHARS.exec(text)?.[0] ?? '';
+  const firstMeaningful = text.charAt(leading.length);
+  if (
+    FORMULA_TRIGGER_CHARS.has(text.charAt(0)) ||
+    (firstMeaningful !== '' && FORMULA_TRIGGER_CHARS.has(firstMeaningful))
+  ) {
+    return `'${text}`;
+  }
+  return text;
+}
+
+/**
+ * Serializes one sanitized value as a quoted CSV cell. Numbers, bigints and
+ * booleans are emitted as-is; everything else is treated as text and passed
+ * through {@link neutralizeSpreadsheetFormula} before quote escaping.
+ */
+function toCSVCell(val: unknown): string {
+  const isNonText =
+    typeof val === 'number' || typeof val === 'bigint' || typeof val === 'boolean';
+  const strVal = isNonText ? String(val) : neutralizeSpreadsheetFormula(String(val));
+  return `"${strVal.replace(/"/g, '""')}"`;
+}
+
 export function filterByDateRange<
   T extends { submittedDate?: string; fundedDate?: string; settledDate?: string },
 >(data: T[], dateRange: DateRange, customStart?: Date, customEnd?: Date): T[] {
@@ -94,6 +172,9 @@ export function filterByDateRange<
  * Rules:
  * - Empty/null/undefined/NaN values are rendered as empty quoted strings (""), NEVER 0.
  * - Masked strings are preserved verbatim.
+ * - Text cells that a spreadsheet could execute as a formula (leading `=`, `+`,
+ *   `-`, `@`, tab or carriage return, also after leading whitespace/controls)
+ *   are prefixed with `'`. Numeric values and numeric literals are unchanged (#1414).
  * - When metadata is requested, standard comment headers (# Source: ..., # As-Of: ...) precede the table.
  */
 export function formatAsCSV<T extends Record<string, any>>(
@@ -124,8 +205,7 @@ export function formatAsCSV<T extends Record<string, any>>(
         const rawVal = row[header];
         const val = sanitizeExportValue(rawVal);
         if (val === null || val === undefined) return '""';
-        const strVal = String(val);
-        return `"${strVal.replace(/"/g, '""')}"`;
+        return toCSVCell(val);
       })
       .join(',');
   });
