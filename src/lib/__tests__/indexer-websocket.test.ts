@@ -135,6 +135,40 @@ describe('connectIndexerWebSocket', () => {
     expect(onStatusChange).toHaveBeenCalledWith('error');
   });
 
+  it('ignores messages and status callbacks from a superseded socket', () => {
+    const onEvent = vi.fn();
+    const onStatusChange = vi.fn();
+    connectIndexerWebSocket({ onEvent, onStatusChange, reconnectDelayMs: 100 });
+    const oldSocket = FakeWebSocket.instances[0];
+    oldSocket.onclose?.();
+    vi.advanceTimersByTime(100);
+    const activeSocket = FakeWebSocket.instances[1];
+
+    oldSocket.onmessage?.({
+      data: JSON.stringify({ type: 'contract_event', event: { invoiceId: 'stale' } }),
+    });
+    oldSocket.onerror?.();
+    oldSocket.onclose?.();
+
+    expect(onEvent).not.toHaveBeenCalled();
+    expect(onStatusChange.mock.calls.filter(([status]) => status === 'disconnected')).toHaveLength(1);
+    activeSocket.onopen?.();
+    expect(onStatusChange).toHaveBeenLastCalledWith('connected');
+  });
+
+  it('does not log the configured endpoint or close reason', () => {
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    connectIndexerWebSocket({ onEvent: vi.fn() });
+    const socket = FakeWebSocket.instances[0];
+    socket.onopen?.();
+    socket.onclose?.({ code: 1000, reason: 'Bearer sensitive-value' } as CloseEvent);
+
+    const output = JSON.stringify([...log.mock.calls, ...error.mock.calls]);
+    expect(output).not.toContain(socket.url);
+    expect(output).not.toContain('sensitive-value');
+  });
+
   it('does not schedule a reconnect after close() has been called', () => {
     connectIndexerWebSocket({ onEvent: vi.fn() }).close();
     const ws = FakeWebSocket.instances[0];
