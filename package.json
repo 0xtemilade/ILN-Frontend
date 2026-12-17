@@ -51,6 +51,7 @@
     "scaffold:component": "npx tsx scripts/scaffold-component.ts"
   },
   "dependencies": {
+    "jsonwebtoken": "9.0.2",
     "@react-email/components": "1.0.12",
     "@sentry/nextjs": "^9.0.0",
     "@stellar/freighter-api": "^6.0.1",
@@ -79,6 +80,7 @@
     "storybook": "^10.4.3"
   },
   "devDependencies": {
+    "@types/jsonwebtoken": "9.0.10",
     "@chromatic-com/storybook": "^5.2.1",
     "knip": "^5.0.0",
     "@playwright/test": "^1.60.0",

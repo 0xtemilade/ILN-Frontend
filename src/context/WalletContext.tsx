@@ -58,6 +58,7 @@ import {
   Sep10Error,
   type Sep10Session,
 } from '@/utils/sep10';
+import { sep10Session } from '@/lib/sep10Session';
 
 type WalletProviderName = WalletProviderType;
 
@@ -172,8 +173,21 @@ export const WalletProvider: React.FC<WalletProviderProps> = ({
   const checkingWalletRef = useRef(false);
 
   const setAuthSession = useCallback((session: Sep10Session | null) => {
+    const previous = authSessionRef.current;
     authSessionRef.current = session;
     setAuthSessionState(session);
+    // Mirror the session into the shared store (#1397). Clearing covers disconnect,
+    // account change and network change, since each of those calls setAuthSession(null).
+    if (session) {
+      sep10Session.setSession({
+        token: session.token,
+        accountId: session.address,
+        expiresAt: Math.floor(session.expiresAt / 1000),
+        homeDomain: session.homeDomain,
+      });
+    } else if (previous) {
+      sep10Session.clearSession("account_changed");
+    }
   }, []);
 
   const updateAddress = useCallback(

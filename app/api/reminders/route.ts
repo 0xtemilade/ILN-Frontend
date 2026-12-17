@@ -6,7 +6,8 @@ import { getNotificationsServiceStatus } from '@/lib/notifications';
 import PaymentReminderEmail from '@/emails/PaymentReminder';
 import { getAllInvoices, getTokenMetadata } from '@/utils/soroban';
 import { formatTokenAmount } from '@/utils/format';
-import { checkRateLimit, getClientKey } from '@/lib/rate-limit';
+import { checkRateLimit, getClientKey } from "@/lib/rate-limit";
+import { verifySessionToken } from "@/lib/auth/verifySessionToken";
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const MAX_EMAIL_LENGTH = 320;
@@ -55,6 +56,22 @@ export async function POST(req: NextRequest) {
 
     if (enabled !== undefined && typeof enabled !== 'boolean') {
       return NextResponse.json({ error: 'Invalid enabled flag' }, { status: 400 });
+    }
+
+    // #1396: writes need a SEP-10 session for the same account, so nobody can
+    // redirect or disable another payer's reminders.
+    const auth = verifySessionToken(req.headers.get('authorization'));
+    if (!auth.ok) {
+      return NextResponse.json(
+        { error: 'Authentication required', code: auth.code },
+        { status: 401, headers: { 'Cache-Control': 'no-store' } }
+      );
+    }
+    if (auth.account !== address.trim()) {
+      return NextResponse.json(
+        { error: 'Session does not match this address' },
+        { status: 403, headers: { 'Cache-Control': 'no-store' } }
+      );
     }
 
     const supabase = getSupabaseAdmin();

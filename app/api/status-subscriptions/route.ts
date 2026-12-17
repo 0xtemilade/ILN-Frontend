@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getSupabaseAdmin } from '@/lib/supabase';
-import { checkRateLimit, getClientKey } from '@/lib/rate-limit';
+import { checkRateLimit, getClientKey } from "@/lib/rate-limit";
+import { assertSafeWebhookUrl } from "@/lib/net/safe-egress";
 
 /**
  * SQL Schema for status_subscriptions:
@@ -28,10 +29,11 @@ const MAX_EMAIL_LENGTH = 320;
 const POST_RATE_LIMIT_MAX_REQUESTS = 5;
 const POST_RATE_LIMIT_WINDOW_MS = 60 * 1000;
 
-function isValidWebhookUrl(url: string): boolean {
+/** https only, no credentials, and every resolved address must be public (#1398). */
+async function isValidWebhookUrl(url: string): Promise<boolean> {
   try {
-    const parsed = new URL(url);
-    return parsed.protocol === 'https:';
+    await assertSafeWebhookUrl(url);
+    return true;
   } catch {
     return false;
   }
@@ -58,7 +60,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'Invalid email' }, { status: 400 });
     }
     if (webhookUrl !== undefined && webhookUrl !== null) {
-      if (typeof webhookUrl !== 'string' || !isValidWebhookUrl(webhookUrl)) {
+      if (typeof webhookUrl !== 'string' || !(await isValidWebhookUrl(webhookUrl))) {
         return NextResponse.json({ error: 'Invalid webhook URL (must be https)' }, { status: 400 });
       }
     }

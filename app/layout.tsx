@@ -1,4 +1,5 @@
-import type { Metadata } from 'next';
+import type { Metadata } from "next";
+import { headers } from "next/headers";
 import React, { Suspense } from 'react';
 import './globals.css';
 import I18nProvider from '@/components/I18nProvider';
@@ -25,11 +26,12 @@ export const metadata: Metadata = {
   description: 'An open-source invoice factoring protocol on Stellar.',
 };
 
-export default function RootLayout({
+export default async function RootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode;
 }>) {
+  const nonce = (await headers()).get("x-nonce") ?? undefined;
   return (
     <html lang="en" className="scroll-smooth" suppressHydrationWarning>
       <head>
@@ -55,6 +57,7 @@ export default function RootLayout({
           content="minimum-scale=1, initial-scale=1, width=device-width, viewport-fit=cover"
         />
         <script
+          nonce={nonce}
           dangerouslySetInnerHTML={{
             __html: `
               (function() {

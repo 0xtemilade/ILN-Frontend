@@ -337,3 +337,134 @@ export async function exchangeToken(
 
   return { token: payload.token };
 }
+
+// ---------------------------------------------------------------------------
+// In-repo SEP-10 client (#1397). Uses the app's own /api/auth/challenge and
+// /api/auth/verify routes, the same flow as src/hooks/useAuthenticatedWallet.ts.
+// ---------------------------------------------------------------------------
+
+export class Sep10Error extends Error {
+  readonly code: string;
+  constructor(code: string, message: string, options?: { cause?: unknown }) {
+    super(message, options);
+    this.name = 'Sep10Error';
+    this.code = code;
+  }
+}
+
+export interface Sep10Session {
+  token: string;
+  address: string;
+  network: string;
+  homeDomain: string;
+  /** Unix time in milliseconds. */
+  expiresAt: number;
+}
+
+export interface Sep10Diagnostics {
+  domain: string | null;
+  network: string;
+  expiresAt: number | null;
+  serverHealth: 'unknown' | 'ok' | 'error';
+}
+
+export interface AuthenticateWithSep10Options {
+  address: string;
+  homeDomain: string;
+  network: string;
+  networkPassphrase: string;
+  signTransaction: (xdr: string, opts: { networkPassphrase: string }) => Promise<unknown>;
+  assertWalletIdentity: () => Promise<void>;
+  onDiagnostics?: (diagnostics: Sep10Diagnostics) => void;
+}
+
+async function readJsonOrThrow(response: Response, fallback: string): Promise<Record<string, unknown>> {
+  let payload: unknown;
+  try {
+    payload = await response.json();
+  } catch {
+    throw new Sep10Error(fallback, 'Authentication service returned an invalid response');
+  }
+  const body = (payload && typeof payload === 'object' ? payload : {}) as Record<string, unknown>;
+  if (!response.ok) {
+    const code = typeof body.code === 'string' ? body.code : fallback;
+    const message = typeof body.error === 'string' ? body.error : 'Authentication request failed';
+    throw new Sep10Error(code, message);
+  }
+  return body;
+}
+
+function extractSignedXdr(signed: unknown): string {
+  if (typeof signed === 'string') return signed;
+  if (signed && typeof signed === 'object') {
+    const candidate = (signed as { signedTxXdr?: unknown }).signedTxXdr;
+    if (typeof candidate === 'string') return candidate;
+  }
+  return '';
+}
+
+/** Runs the challenge/sign/verify flow and returns the resulting session. */
+export async function authenticateWithSep10(options: AuthenticateWithSep10Options): Promise<Sep10Session> {
+  const { address, homeDomain, network, networkPassphrase, signTransaction, assertWalletIdentity, onDiagnostics } =
+    options;
+
+  let challengeResponse: Response;
+  try {
+    challengeResponse = await fetch(`/api/auth/challenge?account=${encodeURIComponent(address)}`);
+  } catch (cause) {
+    throw new Sep10Error('SERVER_UNAVAILABLE', 'Could not request authentication challenge', { cause });
+  }
+  const challengeBody = await readJsonOrThrow(challengeResponse, 'SERVER_UNAVAILABLE');
+  const challenge = challengeBody.challenge;
+  if (typeof challenge !== 'string' || challenge.length === 0) {
+    throw new Sep10Error('SERVER_UNAVAILABLE', 'Authentication challenge is missing');
+  }
+
+  await assertWalletIdentity();
+  let signedXdr = '';
+  try {
+    signedXdr = extractSignedXdr(await signTransaction(challenge, { networkPassphrase }));
+  } catch (cause) {
+    throw new Sep10Error('AUTH_REQUIRED', 'Wallet did not sign the challenge', { cause });
+  }
+  if (!signedXdr) throw new Sep10Error('AUTH_REQUIRED', 'Wallet did not sign the challenge');
+  await assertWalletIdentity();
+
+  let verifyResponse: Response;
+  try {
+    verifyResponse = await fetch('/api/auth/verify', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ account: address, transaction: signedXdr }),
+    });
+  } catch (cause) {
+    throw new Sep10Error('SERVER_UNAVAILABLE', 'Could not exchange authentication challenge', { cause });
+  }
+  const verifyBody = await readJsonOrThrow(verifyResponse, 'SERVER_UNAVAILABLE');
+  const token = verifyBody.token;
+  const expiresAt = verifyBody.expiresAt;
+  if (typeof token !== 'string' || token.length === 0 || typeof expiresAt !== 'string') {
+    throw new Sep10Error('SERVER_UNAVAILABLE', 'Authentication response is incomplete');
+  }
+  const expiryMs = Date.parse(expiresAt);
+  if (!Number.isFinite(expiryMs) || expiryMs <= Date.now()) {
+    throw new Sep10Error('AUTH_REQUIRED', 'Authentication session has expired');
+  }
+
+  onDiagnostics?.({ domain: homeDomain, network, expiresAt: expiryMs, serverHealth: 'ok' });
+  return { token, address, network, homeDomain, expiresAt: expiryMs };
+}
+
+/** Fetch wrapper that attaches the session's bearer token and refuses expired sessions. */
+export async function authenticatedFetch(
+  input: RequestInfo | URL,
+  session: Sep10Session,
+  init?: RequestInit
+): Promise<Response> {
+  if (session.expiresAt <= Date.now()) {
+    throw new Sep10Error('AUTH_REQUIRED', 'The SEP-10 session expired. Authenticate again to continue.');
+  }
+  const headers = new Headers(init?.headers);
+  headers.set('Authorization', `Bearer ${session.token}`);
+  return fetch(input, { ...init, headers });
+}
