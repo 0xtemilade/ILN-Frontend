@@ -98,6 +98,35 @@ describe('InvoicePdfButton', () => {
     );
   });
 
+  it('reports preview failures and does not present an older preview as current', async () => {
+    buildInvoicePdfMock
+      .mockResolvedValueOnce({ output: () => new ArrayBuffer(8) })
+      .mockRejectedValueOnce(new Error('PDF renderer unavailable'));
+    render(<InvoicePdfButton invoice={invoice} data={data} />);
+    fireEvent.click(screen.getByLabelText('Download invoice as PDF'));
+    fireEvent.click(screen.getByText('Preview'));
+    await waitFor(() => expect(screen.getByTitle('PDF Preview')).toBeInTheDocument());
+
+    fireEvent.click(screen.getByText('Preview'));
+    await waitFor(() =>
+      expect(screen.getByRole('alert')).toHaveTextContent('PDF renderer unavailable')
+    );
+    expect(screen.queryByTitle('PDF Preview')).not.toBeInTheDocument();
+    expect(revokeObjectURLMock).toHaveBeenCalledWith('blob:preview-url');
+  });
+
+  it('keeps the dialog open and reports download failures', async () => {
+    buildInvoicePdfMock.mockRejectedValue(new Error('PDF renderer unavailable'));
+    render(<InvoicePdfButton invoice={invoice} data={data} />);
+    fireEvent.click(screen.getByLabelText('Download invoice as PDF'));
+    fireEvent.click(within(screen.getByRole('dialog')).getByText('Download PDF'));
+
+    await waitFor(() =>
+      expect(screen.getByRole('alert')).toHaveTextContent('PDF renderer unavailable')
+    );
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+  });
+
   it('downloads the PDF and closes the dialog on success', async () => {
     const saveMock = vi.fn();
     buildInvoicePdfMock.mockResolvedValue({ save: saveMock });

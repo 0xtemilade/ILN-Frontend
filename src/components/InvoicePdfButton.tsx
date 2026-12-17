@@ -32,6 +32,7 @@ export default function InvoicePdfButton({ invoice, data, baseUrl }: InvoicePdfB
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [previewing, setPreviewing] = useState(false);
   const [downloading, setDownloading] = useState(false);
+  const [exportError, setExportError] = useState<string | null>(null);
 
   const shareUrl = useCallback(() => {
     const origin = baseUrl ?? (typeof window !== 'undefined' ? window.location.origin : '');
@@ -50,25 +51,38 @@ export default function InvoicePdfButton({ invoice, data, baseUrl }: InvoicePdfB
   );
 
   const handlePreview = async () => {
+    setExportError(null);
+    if (previewUrl) {
+      URL.revokeObjectURL(previewUrl);
+      setPreviewUrl(null);
+    }
     setPreviewing(true);
     try {
       const { buildInvoicePdf } = await import('@/utils/invoicePdf');
       const doc = await buildInvoicePdf(invoice, buildData());
       const blob = new Blob([doc.output('arraybuffer')], { type: 'application/pdf' });
-      if (previewUrl) URL.revokeObjectURL(previewUrl);
       setPreviewUrl(URL.createObjectURL(blob));
+    } catch (error) {
+      setExportError(
+        error instanceof Error ? error.message : 'PDF preview could not be generated.'
+      );
     } finally {
       setPreviewing(false);
     }
   };
 
   const handleDownload = async () => {
+    setExportError(null);
     setDownloading(true);
     try {
       const { buildInvoicePdf, invoicePdfFilename } = await import('@/utils/invoicePdf');
       const doc = await buildInvoicePdf(invoice, buildData());
       doc.save(invoicePdfFilename(invoice.id));
       setOpen(false);
+    } catch (error) {
+      setExportError(
+        error instanceof Error ? error.message : 'PDF download could not be generated.'
+      );
     } finally {
       setDownloading(false);
     }
@@ -76,6 +90,7 @@ export default function InvoicePdfButton({ invoice, data, baseUrl }: InvoicePdfB
 
   const handleClose = () => {
     setOpen(false);
+    setExportError(null);
     if (previewUrl) {
       URL.revokeObjectURL(previewUrl);
       setPreviewUrl(null);
@@ -168,6 +183,12 @@ export default function InvoicePdfButton({ invoice, data, baseUrl }: InvoicePdfB
                 />
               </label>
             </div>
+
+            {exportError && (
+              <p role="alert" className="text-sm text-error">
+                PDF export failed: {exportError}
+              </p>
+            )}
 
             {/* PDF preview */}
             {previewUrl && (

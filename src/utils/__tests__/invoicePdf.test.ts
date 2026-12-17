@@ -20,6 +20,8 @@ const data = {
   amountFormatted: '5,000.00',
   dueDateFormatted: 'Jan 1, 2030',
   shareUrl: 'https://iln.app/i/12',
+  source: 'Stellar Soroban invoice contract',
+  asOfLedger: 12345,
 };
 
 describe('invoicePdfFilename', () => {
@@ -41,6 +43,21 @@ describe('invoicePdfFields', () => {
     expect(byLabel['Discount Rate']).toBe('3.50%');
     expect(byLabel['Due Date']).toBe('Jan 1, 2030');
     expect(byLabel['Status']).toBe('Funded');
+    expect(byLabel['As of Ledger']).toBe('12345');
+    expect(byLabel['Data Source']).toBe('Stellar Soroban invoice contract');
+  });
+
+  it('labels absent or invalid snapshot data as unavailable', () => {
+    const fields = invoicePdfFields(invoice({ freelancer: '' }), {
+      ...data,
+      source: ' ',
+      asOfLedger: Number.NaN,
+    });
+    const byLabel = Object.fromEntries(fields.map((f) => [f.label, f.value]));
+
+    expect(byLabel.Submitter).toBe('Unavailable');
+    expect(byLabel['As of Ledger']).toBe('Unavailable');
+    expect(byLabel['Data Source']).toBe('Unavailable');
   });
 });
 
