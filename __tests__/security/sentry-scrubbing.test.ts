@@ -17,11 +17,17 @@ const mockBrowserApiErrorsIntegration = vi.fn(() => ({ name: 'BrowserApiErrors' 
 
 vi.mock('@sentry/nextjs', () => ({
   init: (...args: unknown[]) => mockInit(...args),
+  isInitialized: () => false,
+  setTags: vi.fn(),
+  setContext: vi.fn(),
+  captureRouterTransitionStart: vi.fn(),
   browserTracingIntegration: () => mockBrowserTracingIntegration(),
   browserApiErrorsIntegration: () => mockBrowserApiErrorsIntegration(),
 }));
 
-const { sentryClientConfig } = await import('../../sentry.client.config');
+vi.stubEnv('NEXT_PUBLIC_SENTRY_DSN', 'https://key@o1.ingest.sentry.io/1');
+await import('../../instrumentation-client');
+const sentryClientConfig = mockInit.mock.calls[0]![0];
 
 const SAMPLE_WALLET = 'GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF';
 const SAMPLE_CONTRACT = 'CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABSC4';

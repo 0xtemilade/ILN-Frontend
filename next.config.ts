@@ -3,6 +3,12 @@ import withPWA from 'next-pwa';
 import { withSentryConfig } from '@sentry/nextjs';
 import { assertNoPublicIndexerSecrets } from './src/lib/indexer/env-guard';
 
+/** The browser SDK posts events to the DSN's host, which the CSP has to allow. */
+function sentryConnectSources(): string[] {
+  const dsn = process.env.NEXT_PUBLIC_SENTRY_DSN;
+  return dsn && URL.canParse(dsn) ? [new URL(dsn).origin] : [];
+}
+
 // Fail the build before Next.js can inline an indexer credential into browser bundles.
 assertNoPublicIndexerSecrets();
 
@@ -39,6 +45,7 @@ const nextConfig: NextConfig & { allowedDevOrigins?: string[] } = {
                 'https://soroban-rpc.stellar.org',
                 'https://*.supabase.co',
                 'https://api.github.com',
+                ...sentryConnectSources(),
               ].join(' '),
               "frame-ancestors 'none'",
               "object-src 'none'",
@@ -242,15 +249,21 @@ const pwaWrapped = withPWA({
   ],
 })(nextConfig);
 
-// Wrap with Sentry to enable source map upload at build time.
-// Source maps are deleted from the Vercel CDN after upload (hideSourceMaps: true)
-// so they are not publicly accessible. See docs/sentry-integration.md.
+// Wrap with Sentry to enable source map upload at build time. Builds use Turbopack, where the
+// SDK uploads from Next's `runAfterProductionCompile` hook (requires @sentry/nextjs >= 10) and
+// then deletes the maps so they are never served. See docs/sentry-integration.md.
 export default withSentryConfig(pwaWrapped, {
   org: process.env.SENTRY_ORG,
   project: process.env.SENTRY_PROJECT,
+  authToken: process.env.SENTRY_AUTH_TOKEN,
   silent: !process.env.CI,
   sourcemaps: {
+    // Without a token nothing can be uploaded, so do not generate browser source maps that
+    // would otherwise be deployed publicly.
+    disable: !process.env.SENTRY_AUTH_TOKEN,
     deleteSourcemapsAfterUpload: true,
   },
-  disableLogger: true,
+  webpack: {
+    treeshake: { removeDebugLogging: true },
+  },
 });

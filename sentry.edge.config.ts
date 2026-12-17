@@ -1,7 +1,4 @@
-import * as Sentry from '@sentry/nextjs';
+// Loaded by `register()` in instrumentation.ts for the Edge runtime.
+import { initSentry, sharedSentryOptions } from './src/lib/sentry-config';
 
-Sentry.init({
-  dsn: process.env.NEXT_PUBLIC_SENTRY_DSN,
-  environment: process.env.NEXT_PUBLIC_SENTRY_ENVIRONMENT ?? 'development',
-  tracesSampleRate: process.env.NEXT_PUBLIC_SENTRY_ENVIRONMENT === 'production' ? 0.2 : 1.0,
-});
+initSentry(sharedSentryOptions);

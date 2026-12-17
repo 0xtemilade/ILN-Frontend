@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { afterEach, describe, it, expect, vi } from 'vitest';
 import nextConfigExport from '../../next.config';
 
 interface HeaderEntry {
@@ -79,6 +79,10 @@ function findPolicyViolations(headers: Map<string, string>): string[] {
 }
 
 describe('Security Headers and CSP Configuration', () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
   it('defines strict security headers for all routes without duplicate CSP sources', async () => {
     const config = nextConfigExport as { headers?: () => Promise<HeaderRule[]> };
     expect(config.headers).toBeDefined();
@@ -121,6 +125,22 @@ describe('Security Headers and CSP Configuration', () => {
     expect(headerMap.get('Permissions-Policy')).toContain('camera=()');
     expect(headerMap.get('Permissions-Policy')).toContain('microphone=()');
     expect(headerMap.get('Permissions-Policy')).toContain('geolocation=()');
+  });
+
+  it('allows the browser to send events to the configured Sentry host only', async () => {
+    const connectSources = async () => {
+      const rules = await (nextConfigExport as { headers: () => Promise<HeaderRule[]> }).headers();
+      const csp = resolveHeadersForRoute(rules, '/').get('Content-Security-Policy')!;
+      return parseCspDirectives(csp).get('connect-src')!;
+    };
+
+    vi.stubEnv('NEXT_PUBLIC_SENTRY_DSN', 'https://key@o1.ingest.sentry.io/42');
+    expect(await connectSources()).toContain('https://o1.ingest.sentry.io');
+
+    for (const dsn of ['', 'not a url']) {
+      vi.stubEnv('NEXT_PUBLIC_SENTRY_DSN', dsn);
+      expect((await connectSources()).join(' ')).not.toContain('sentry');
+    }
   });
 
   it('covers wallet and financial routes with CSP, frame, referrer, and MIME headers', async () => {
