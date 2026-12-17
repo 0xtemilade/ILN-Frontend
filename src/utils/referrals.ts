@@ -61,7 +61,7 @@ export interface ReferralCodeRecord {
 }
 
 export interface ReferralAttributionEvent {
-  /** Unique idempotency key (e.g. `txHash:eventIndex` or `join:<referee>`). */
+  /** Opaque idempotency key (e.g. `txHash:eventIndex`); do not embed wallet or PII values. */
   eventId: string;
   type: 'join' | 'reward';
   code: string;
@@ -71,6 +71,7 @@ export interface ReferralAttributionEvent {
 
 export type ReferralRejectionReason =
   | 'invalid_event_id'
+  | 'invalid_event_type'
   | 'replayed_event'
   | 'invalid_code'
   | 'revoked_code'
@@ -103,7 +104,12 @@ export function createReferralAttributionLedger(): ReferralAttributionLedger {
 }
 
 /**
- * Pure state transition for referral attribution and reward accounting.
+ * Pure, in-memory state transition for referral attribution and reward accounting.
+ * The ledger contains normalized public Stellar addresses and replay identifiers
+ * because both are required for first-touch attribution and idempotency. It is
+ * not a public profile or persistence format: callers must not expose it in UI
+ * or use event IDs containing wallet or other off-chain personal identifiers.
+ * This helper does not authorize payouts; the backend/contract remains authoritative.
  *
  * Enforces:
  * - Replay idempotency via `eventId` (replayed events cannot double-credit rewards).
@@ -125,6 +131,9 @@ export function applyReferralAttribution(
   if (ledger.processedEventIds.includes(eventId)) {
     return { accepted: false, reason: 'replayed_event', ledger };
   }
+  if (event.type !== 'join' && event.type !== 'reward') {
+    return { accepted: false, reason: 'invalid_event_type', ledger };
+  }
 
   const normalizedCode = normalizeReferralCode(event.code);
   if (!normalizedCode) {
@@ -133,7 +142,11 @@ export function applyReferralAttribution(
 
   const record =
     registry instanceof Map ? registry.get(normalizedCode) : registry[normalizedCode];
-  if (!record || !record.referrerAddress?.trim()) {
+  if (
+    !record ||
+    normalizeReferralCode(record.code) !== normalizedCode ||
+    !record.referrerAddress?.trim()
+  ) {
     return { accepted: false, reason: 'invalid_code', ledger };
   }
 

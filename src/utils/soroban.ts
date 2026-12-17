@@ -35,6 +35,8 @@ const DEFAULT_TOKEN_ALLOWANCE_LEDGER_BUFFER = 20_000;
 
 export interface Invoice {
   id: bigint;
+  /** Latest ledger reported by the Soroban simulation used to read this invoice. */
+  asOfLedger?: number;
   status: string;
   freelancer: string;
   payer: string;
@@ -248,6 +250,7 @@ export async function getInvoice(id: bigint): Promise<Invoice> {
     const native = scValToNative(callResult.result!.retval);
     return {
       id: native.id,
+      asOfLedger: callResult.latestLedger,
       freelancer: native.freelancer,
       payer: native.payer,
       amount: native.amount,

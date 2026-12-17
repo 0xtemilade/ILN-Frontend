@@ -6,13 +6,10 @@ import { fetchInvoiceNftState } from '../invoice-nft';
  * `xdr.ScVal.fromXDR` + `scValToNative`. Feeding it plain (non-base64)
  * strings for topics and a plain object for `value` makes decoding fail and
  * fall back to the raw input (`tryDecodeScValBase64(t) ?? t`), which lets
- * fixtures stay plain JS without needing to construct real XDR. Only the
- * RPC-metadata fallback (`rpc.Server`) needs mocking to avoid a real network
- * call, mirroring the pattern in __tests__/contract/soroban.test.ts.
+ * fixtures stay plain JS without needing to construct real XDR. This keeps
+ * these event fixtures independent of SDK encoding.
  */
-const { mockServer, isSimulationSuccessMock, scValToNativeMock } = vi.hoisted(() => ({
-  mockServer: { simulateTransaction: vi.fn() },
-  isSimulationSuccessMock: vi.fn(),
+const { scValToNativeMock } = vi.hoisted(() => ({
   scValToNativeMock: vi.fn((v: unknown) => v),
 }));
 
@@ -20,13 +17,6 @@ vi.mock('@stellar/stellar-sdk', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@stellar/stellar-sdk')>();
   return {
     ...actual,
-    rpc: {
-      ...actual.rpc,
-      Server: function MockRpcServer() {
-        return mockServer;
-      },
-      Api: { isSimulationSuccess: (r: unknown) => isSimulationSuccessMock(r) },
-    },
     scValToNative: (v: unknown) => scValToNativeMock(v),
   };
 });
@@ -60,9 +50,6 @@ describe('fetchInvoiceNftState', () => {
     dedupedFetchMock.mockClear();
     fetchMock.mockReset();
     (global as any).fetch = fetchMock;
-    mockServer.simulateTransaction.mockReset();
-    isSimulationSuccessMock.mockReset();
-    isSimulationSuccessMock.mockReturnValue(false);
     scValToNativeMock.mockClear();
   });
 
@@ -93,7 +80,7 @@ describe('fetchInvoiceNftState', () => {
     expect(state.status).toBe('none');
   });
 
-  it('detects a mint event, then falls back through metadata resolution to nothing', async () => {
+  it('detects a mint event and builds display metadata from the verified token ID', async () => {
     fetchMock
       .mockResolvedValueOnce(
         page([
@@ -114,8 +101,11 @@ describe('fetchInvoiceNftState', () => {
     expect(state.status).toBe('minted');
     expect(state.mintTxHash).toBe('tx-mint');
     expect(state.currentHolder).toBe(HOLDER);
-    expect(state.metadata).toBeUndefined();
-    expect(isSimulationSuccessMock).toHaveBeenCalled();
+    expect(state.metadata).toEqual({
+      name: 'Invoice #5 NFT',
+      description: 'On-chain receipt for invoice #5.',
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
   it('records transfer events and sorts them newest first, updating the current holder', async () => {
@@ -224,18 +214,8 @@ describe('fetchInvoiceNftState', () => {
     expect(fetchMock.mock.calls[1][0]).toBe('page2-url');
   });
 
-  it('resolves metadata from an https URI found while scanning for it', async () => {
+  it('does not fetch or expose off-chain metadata referenced by an on-chain URI', async () => {
     fetchMock
-      .mockResolvedValueOnce(
-        page([
-          {
-            hash: 'tx-mint',
-            events: {
-              contractEvents: [{ topics: ['mint'], value: { to: HOLDER, token_id: '5' } }],
-            },
-          },
-        ])
-      )
       .mockResolvedValueOnce(
         page([
           {
@@ -244,131 +224,28 @@ describe('fetchInvoiceNftState', () => {
               contractEvents: [
                 {
                   topics: ['mint'],
-                  value: { to: HOLDER, token_id: '5', uri: 'https://example.com/meta/5.json' },
+                  value: {
+                    to: HOLDER,
+                    token_id: '5',
+                    uri: 'https://example.com/meta/5.json',
+                  },
                 },
               ],
             },
           },
         ])
-      )
-      .mockResolvedValueOnce({
-        ok: true,
-        json: async () => ({
-          name: 'Invoice #5',
-          description: 'desc',
-          image: 'https://example.com/5.png',
-          attributes: [{ trait_type: 'status', value: 'paid' }],
-        }),
       });
 
     const state = await fetchInvoiceNftState(5n);
 
-    expect(state.metadata).toMatchObject({
-      name: 'Invoice #5',
-      description: 'desc',
-      image: 'https://example.com/5.png',
-    });
-    expect(fetchMock).toHaveBeenLastCalledWith(
-      'https://example.com/meta/5.json',
-      expect.objectContaining({ cache: 'no-store' })
-    );
-  });
-
-  it('normalizes an ipfs:// metadata URI to the ipfs.io gateway', async () => {
-    fetchMock
-      .mockResolvedValueOnce(
-        page([
-          {
-            hash: 'tx-mint',
-            events: {
-              contractEvents: [{ topics: ['mint'], value: { to: HOLDER, token_id: '5' } }],
-            },
-          },
-        ])
-      )
-      .mockResolvedValueOnce(
-        page([
-          {
-            hash: 'tx-mint',
-            events: {
-              contractEvents: [
-                { topics: ['mint'], value: { to: HOLDER, token_id: '5', uri: 'ipfs://Qm123' } },
-              ],
-            },
-          },
-        ])
-      )
-      .mockResolvedValueOnce({ ok: true, json: async () => ({ name: 'IPFS meta' }) });
+      );
 
     const state = await fetchInvoiceNftState(5n);
 
-    expect(state.metadata?.name).toBe('IPFS meta');
-    expect(fetchMock).toHaveBeenLastCalledWith(
-      'https://ipfs.io/ipfs/Qm123',
-      expect.objectContaining({ cache: 'no-store' })
-    );
-  });
-
-  it('falls back to RPC metadata resolution when the embedded URI fetch fails', async () => {
-    fetchMock
-      .mockResolvedValueOnce(
-        page([
-          {
-            hash: 'tx-mint',
-            events: {
-              contractEvents: [{ topics: ['mint'], value: { to: HOLDER, token_id: '5' } }],
-            },
-          },
-        ])
-      )
-      .mockResolvedValueOnce(
-        page([
-          {
-            hash: 'tx-mint',
-            events: {
-              contractEvents: [
-                {
-                  topics: ['mint'],
-                  value: { to: HOLDER, token_id: '5', uri: 'https://bad.example.com/5.json' },
-                },
-              ],
-            },
-          },
-        ])
-      )
-      .mockResolvedValueOnce({ ok: false })
-      // the RPC-resolved URI is then fetched too
-      .mockResolvedValueOnce({ ok: true, json: async () => ({ name: 'From RPC' }) });
-
-    isSimulationSuccessMock.mockReturnValue(true);
-    mockServer.simulateTransaction.mockResolvedValue({
-      result: { retval: 'https://rpc.example.com/5.json' },
-    });
-
-    const state = await fetchInvoiceNftState(5n);
-
-    expect(state.metadata?.name).toBe('From RPC');
-    expect(mockServer.simulateTransaction).toHaveBeenCalled();
-  });
-
-  it('leaves metadata undefined when the RPC simulation is unsuccessful', async () => {
-    fetchMock
-      .mockResolvedValueOnce(
-        page([
-          {
-            hash: 'tx-mint',
-            events: {
-              contractEvents: [{ topics: ['mint'], value: { to: HOLDER, token_id: '5' } }],
-            },
-          },
-        ])
-      )
-      .mockResolvedValueOnce(page([]));
-
-    isSimulationSuccessMock.mockReturnValue(false);
-
-    const state = await fetchInvoiceNftState(5n);
-    expect(state.metadata).toBeUndefined();
+    expect(state.metadata?.name).toBe('Invoice #5 NFT');
+    expect(state.metadata?.description).toBe('On-chain receipt for invoice #5.');
+    expect(state.metadata).not.toHaveProperty('raw');
+    expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
   it('returns an error state when the underlying transaction scan fails', async () => {
