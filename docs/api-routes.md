@@ -1,6 +1,6 @@
 # API routes reference
 
-This document summarizes the server routes in [app/api](../app/api) that are used by the frontend for reminders, authentication, feedback, and notification lookups.
+This document summarizes the server routes in [app/api](../app/api) that are used by the frontend for reminders, authentication, disputes, feedback, and notification lookups.
 
 ## `/api/reminders`
 
@@ -154,6 +154,53 @@ curl -X POST "http://localhost:3000/api/auth/verify" \
   -d '{"account":"G...","transaction":"AAAA..."}'
 ```
 
+## `/api/dispute`
+
+### `POST`
+
+Records a payer's dispute reason and evidence for an invoice. This route lives at
+[app/api/dispute/route.ts](../app/api/dispute/route.ts) and backs the form at `/pay/[id]/dispute`. It stores an off-chain record only: the invoice's on-chain status changes through the contract's `dispute_invoice` call, not through this endpoint.
+
+- Auth requirement: `Authorization: Bearer <jwt>`, the SEP-10 session token issued by [`/api/auth/verify`](#apiauthverify).
+- Authorization: the wallet in the token must be the `payer` returned by the contract's `get_invoice` for that invoice. The server reads the invoice itself and does not trust an address from the request.
+- Request body: `multipart/form-data`
+
+  | Field       | Required | Description                                                                                                      |
+  | ----------- | -------- | ---------------------------------------------------------------------------------------------------------------- |
+  | `invoiceId` | yes      | Invoice ID as a decimal `u64`.                                                                                   |
+  | `reason`    | yes      | 20 to 5,000 characters after trimming.                                                                           |
+  | `evidence`  | no       | Repeated file field, up to 5 files of 10MB each. PDF, PNG, JPEG, GIF, WebP, AVIF or HEIC, identified by content. |
+
+- Response: `201`
+  ```json
+  { "referenceId": "DSP-3f2b8c1e-9a4d-4c7b-8e21-5d6f7a8b9c0d" }
+  ```
+  The reference is returned only after the evidence and the record are stored. Clients must treat any response without a valid `referenceId` as a failure.
+- Storage: files go to the private `dispute-evidence` Supabase Storage bucket and the record to `public.dispute_submissions`. Both are reachable with the service role only. Apply [004_dispute_submissions.sql](../supabase/migrations/004_dispute_submissions.sql) first.
+- Configuration: the [SEP-10 variables](sep-10-auth.md#server-configuration), including `NEXT_PUBLIC_SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY`.
+- Rate limit: 5 requests per minute per client IP.
+- Error responses use `{ "code": "<code>", "error": "<message>" }`:
+  - `400` with `invalid_request` when a field or file fails validation.
+  - `401` with `authorization_denied` or `session_expired` when the session is missing, invalid or expired.
+  - `403` with `not_payer` when the wallet is not the invoice's payer.
+  - `409` with `not_disputable` when the invoice is paid, cancelled, expired, defaulted or appealed.
+  - `413` with `request_too_large` when the request exceeds the combined file limit.
+  - `429` with `rate_limit` when the rate limit is exceeded.
+  - `500` with `submission_failed` when the dispute cannot be stored. Files already uploaded are removed.
+  - `502` with `invoice_unavailable` when the invoice cannot be read on-chain.
+  - `503` with `configuration_error` when SEP-10 or Supabase is not configured.
+- Hosting limit: Vercel Functions reject request bodies over 4.5MB with `413` before the route runs. On Vercel that is the effective limit for all evidence combined; the form reports it as a failure and keeps the draft.
+
+Example curl:
+
+```bash
+curl -X POST "http://localhost:3000/api/dispute" \
+  -H "Authorization: Bearer $SEP10_JWT" \
+  -F "invoiceId=42" \
+  -F "reason=The delivered work does not match the agreed scope." \
+  -F "evidence=@contract.pdf"
+```
+
 ## `/api/feedback`
 
 ### `POST`
@@ -248,7 +295,7 @@ curl "http://localhost:3000/api/leaderboard?type=lp&period=30d&limit=10"
 
 ## Rate limits and operational notes
 
-- All routes above (`reminders`, `feedback`, `notifications/[address]`, `leaderboard`) apply an in-memory,
+- All routes above (`reminders`, `dispute`, `feedback`, `notifications/[address]`, `leaderboard`) apply an in-memory,
   per-client-IP rate limit via [src/lib/rate-limit.ts](../src/lib/rate-limit.ts). This is a best-effort,
   per-instance fixed window - it does not share state across serverless instances or regions, so it should be
   treated as defense-in-depth rather than a hard guarantee. If stricter enforcement becomes necessary (e.g. under

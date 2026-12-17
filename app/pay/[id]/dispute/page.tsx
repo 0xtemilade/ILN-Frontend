@@ -5,13 +5,26 @@ import Link from 'next/link';
 import { getInvoice, type Invoice } from '@/utils/soroban';
 import { formatUsdcFromStroops } from '@/utils/invoiceSubmission';
 import { formatAddress } from '@/utils/format';
-import { useWallet } from '@/context/WalletContext';
+import { useAuthenticatedWallet } from '@/hooks/useAuthenticatedWallet';
+import {
+  MAX_EVIDENCE_FILE_BYTES,
+  MAX_EVIDENCE_FILES,
+  MAX_REASON_LENGTH,
+  MIN_REASON_LENGTH,
+} from '@/lib/dispute/constants';
+import { submitDispute } from '@/lib/dispute/submitDispute';
 
 type LoadState = 'loading' | 'success' | 'error';
 
 export default function DisputePage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
-  const { address, connect } = useWallet();
+  const {
+    publicKey: address,
+    connect,
+    jwt,
+    authStatus,
+    retryAuthentication,
+  } = useAuthenticatedWallet();
   const [invoice, setInvoice] = useState<Invoice | null>(null);
   const [loadState, setLoadState] = useState<LoadState>('loading');
 
@@ -50,12 +63,12 @@ export default function DisputePage({ params }: { params: Promise<{ id: string }
     setError(null);
     if (!inputFiles) return;
     const arr = Array.from(inputFiles);
-    if (arr.length > 5) {
+    if (arr.length > MAX_EVIDENCE_FILES) {
       setError('You can upload up to 5 files.');
       return;
     }
     for (const f of arr) {
-      if (f.size > 10 * 1024 * 1024) {
+      if (f.size > MAX_EVIDENCE_FILE_BYTES) {
         setError(`File ${f.name} exceeds 10MB limit.`);
         return;
       }
@@ -70,7 +83,7 @@ export default function DisputePage({ params }: { params: Promise<{ id: string }
   };
 
   const validate = () => {
-    if (reason.trim().length < 20) {
+    if (reason.trim().length < MIN_REASON_LENGTH) {
       setError('Reason must be at least 20 characters.');
       return false;
     }
@@ -81,24 +94,18 @@ export default function DisputePage({ params }: { params: Promise<{ id: string }
     e?.preventDefault();
     setError(null);
     setSuccessRef(null);
-    if (!validate()) return;
+    if (!jwt || !validate()) return;
     setSubmitting(true);
 
     try {
-      const form = new FormData();
-      form.append('invoiceId', id.toString());
-      form.append('reason', reason.trim());
-      files.forEach((f) => form.append('evidence', f, f.name));
-
-      // eslint-disable-next-line no-restricted-globals, no-restricted-syntax -- Legacy inline exception pending query hook migration
-      const res = await fetch('/dispute', { method: 'POST', body: form });
-      if (!res.ok) {
-        const body = await res.text();
-        throw new Error(body || 'Failed to submit dispute');
-      }
-      const json = await res.json();
-      // Expect backend to return { referenceId: string }
-      setSuccessRef(json.referenceId || json.reference || 'unknown');
+      const referenceId = await submitDispute({
+        invoiceId: id,
+        reason: reason.trim(),
+        files,
+        token: jwt,
+      });
+      // Only an accepted submission clears the draft.
+      setSuccessRef(referenceId);
       setReason('');
       setFiles([]);
     } catch (err: unknown) {
@@ -140,6 +147,10 @@ export default function DisputePage({ params }: { params: Promise<{ id: string }
             <h2 className="mt-3 text-xl font-semibold">Dispute submitted</h2>
             <p className="mt-2 text-sm text-on-surface-variant">
               Reference ID: <span className="font-mono">{successRef}</span>
+            </p>
+            <p className="mt-2 text-sm text-on-surface-variant">
+              Your reason and evidence have been recorded. This does not change the invoice&apos;s
+              on-chain status.
             </p>
             <div className="mt-4">
               <Link href={`/pay/${invoice.id}`} className="text-primary hover:underline">
@@ -207,7 +218,8 @@ export default function DisputePage({ params }: { params: Promise<{ id: string }
             <textarea
               value={reason}
               onChange={(e) => setReason(e.target.value)}
-              minLength={20}
+              minLength={MIN_REASON_LENGTH}
+              maxLength={MAX_REASON_LENGTH}
               rows={6}
               aria-describedby={error ? 'dispute-error' : undefined}
               aria-invalid={Boolean(error)}
@@ -239,7 +251,7 @@ export default function DisputePage({ params }: { params: Promise<{ id: string }
           </label>
 
           {error && (
-            <p id="dispute-error" className="text-sm text-red-500">
+            <p id="dispute-error" role="alert" className="text-sm text-red-500">
               {error}
             </p>
           )}
@@ -251,6 +263,23 @@ export default function DisputePage({ params }: { params: Promise<{ id: string }
               className="w-full rounded-xl bg-primary px-4 py-3 text-sm font-bold text-white"
             >
               Connect wallet to submit
+            </button>
+          ) : address !== invoice.payer ? (
+            <p role="status" className="text-sm text-on-surface-variant">
+              Only the payer of this invoice can dispute it. Connect the payer wallet to continue.
+            </p>
+          ) : !jwt ? (
+            <button
+              type="button"
+              onClick={retryAuthentication}
+              disabled={authStatus !== 'error'}
+              className="w-full rounded-xl bg-primary px-4 py-3 text-sm font-bold text-white disabled:opacity-50"
+            >
+              {authStatus === 'error'
+                ? 'Sign in with wallet to submit'
+                : authStatus === 'authenticating'
+                  ? 'Confirm sign-in in your wallet…'
+                  : 'Preparing sign-in…'}
             </button>
           ) : (
             <div className="flex gap-3">
