@@ -64,27 +64,31 @@ export function connectIndexerWebSocket(options: IndexerWebSocketOptions): Index
     }
 
     clearReconnect();
-    ws?.close();
+    const previousSocket = ws;
+    ws = null;
+    previousSocket?.close();
 
     try {
-      console.log('[IndexerWebSocket] Attempting connection to:', INDEXER_WS_URL);
       options.onStatusChange?.('connecting');
-      ws = new WebSocket(INDEXER_WS_URL);
+      const socket = new WebSocket(INDEXER_WS_URL);
+      ws = socket;
 
-      ws.onopen = () => {
+      socket.onopen = () => {
+        if (closed || ws !== socket) return;
         attempt = 0;
         console.log('[IndexerWebSocket] Connected successfully');
         options.onStatusChange?.('connected');
         flushBuffer();
       };
 
-      ws.onmessage = (message) => {
+      socket.onmessage = (message) => {
+        if (closed || ws !== socket) return;
         try {
           const data = JSON.parse(message.data);
           if (data.type === 'contract_event' && data.event) {
             const event: ParsedContractEvent = data.event;
 
-            if (ws?.readyState === WebSocket.OPEN) {
+            if (socket.readyState === WebSocket.OPEN) {
               options.onEvent(event);
             } else {
               eventBuffer.push(event);
@@ -98,14 +102,15 @@ export function connectIndexerWebSocket(options: IndexerWebSocketOptions): Index
         }
       };
 
-      ws.onerror = (event: Event) => {
-        const wsEvent = event as unknown as Record<string, unknown>;
-        console.error('[IndexerWebSocket] WebSocket error:', wsEvent);
+      socket.onerror = () => {
+        if (closed || ws !== socket) return;
+        console.error('[IndexerWebSocket] WebSocket error');
         options.onStatusChange?.('error');
       };
 
-      ws.onclose = (event: CloseEvent) => {
-        console.log('[IndexerWebSocket] Connection closed:', event.code, event.reason);
+      socket.onclose = (event: CloseEvent) => {
+        if (ws !== socket) return;
+        console.log('[IndexerWebSocket] Connection closed:', event?.code);
         ws = null;
         if (!closed) {
           scheduleReconnect();
@@ -128,6 +133,6 @@ export function connectIndexerWebSocket(options: IndexerWebSocketOptions): Index
       ws = null;
       eventBuffer = [];
     },
-    isConnected: () => ws?.readyState === WebSocket.OPEN,
+    isConnected: () => typeof WebSocket !== 'undefined' && ws?.readyState === WebSocket.OPEN,
   };
 }

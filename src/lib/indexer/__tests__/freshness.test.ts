@@ -81,6 +81,9 @@ describe('evaluateIndexerFreshness', () => {
       evaluateIndexerFreshness({ ...base, lastIndexedAt: '2026-10-16T11:59:30Z' }, NOW)
     ).toMatchObject({ state: 'fresh', ageMs: 30_000 });
     expect(
+      evaluateIndexerFreshness({ ...base, lastIndexedAt: '2026-10-16T11:59:00Z' }, NOW)
+    ).toMatchObject({ state: 'fresh', ageMs: 60_000 });
+    expect(
       evaluateIndexerFreshness({ ...base, lastIndexedAt: '2026-10-16T11:58:00Z' }, NOW)
     ).toMatchObject({ state: 'stale', ageMs: 120_000 });
   });
@@ -94,6 +97,15 @@ describe('evaluateIndexerFreshness', () => {
     });
   });
 
+  it('is unknown when the timestamp exists but the ledger is missing', () => {
+    expect(
+      evaluateIndexerFreshness(
+        { lastIndexedLedger: null, lastIndexedAt: '2026-10-16T11:59:30Z', staleAfterMs: 60_000 },
+        NOW
+      )
+    ).toEqual({ state: 'unknown', lastIndexedLedger: null, lastIndexedAt: null, ageMs: null });
+  });
+
   it('clamps small clock skew to zero age', () => {
     expect(
       evaluateIndexerFreshness({ ...base, lastIndexedAt: '2026-10-16T12:00:05Z' }, NOW).ageMs
@@ -104,7 +116,7 @@ describe('evaluateIndexerFreshness', () => {
 describe('isIndexerFreshness', () => {
   it('accepts valid and explicitly unknown metadata', () => {
     expect(
-      isIndexerFreshness({ lastIndexedLedger: null, lastIndexedAt: null, staleAfterMs: 1 })
+      isIndexerFreshness({ lastIndexedLedger: null, lastIndexedAt: null, staleAfterMs: 30_000 })
     ).toBe(true);
   });
 
@@ -114,6 +126,13 @@ describe('isIndexerFreshness', () => {
     { lastIndexedLedger: '5', lastIndexedAt: null, staleAfterMs: 1 },
     { lastIndexedLedger: 5, lastIndexedAt: 'not-a-date', staleAfterMs: 1 },
     { lastIndexedLedger: 5, lastIndexedAt: null, staleAfterMs: 0 },
+    { lastIndexedLedger: 0, lastIndexedAt: null, staleAfterMs: 30_000 },
+    { lastIndexedLedger: 5, lastIndexedAt: null, staleAfterMs: 1 },
+    {
+      lastIndexedLedger: 5,
+      lastIndexedAt: new Date(Date.now() + 10 * 60_000).toISOString(),
+      staleAfterMs: 30_000,
+    },
   ])('rejects malformed metadata %#', (value) => {
     expect(isIndexerFreshness(value)).toBe(false);
   });
