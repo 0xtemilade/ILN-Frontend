@@ -13,7 +13,7 @@ vi.mock('@/context/WalletContext', () => ({
 
 const refetchMock = vi.fn();
 const useInvoicesMock = vi.fn();
-vi.mock('@/hooks/useInvoices', () => ({
+vi.mock('@/hooks/queries/useInvoices', () => ({
   useInvoices: () => useInvoicesMock(),
 }));
 

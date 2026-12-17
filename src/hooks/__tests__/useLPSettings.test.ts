@@ -153,4 +153,28 @@ describe('useLPSettings', () => {
     });
     consoleError.mockRestore();
   });
+
+  it('defaults to including unknown payers, also for stored settings without a valid policy', () => {
+    localStorage.setItem(
+      SETTINGS_KEY,
+      JSON.stringify({ minReputation: 40, unknownPayerPolicy: 'bogus' })
+    );
+    const { result } = renderHook(() => useLPSettings());
+    expect(result.current.settings.unknownPayerPolicy).toBe('include');
+  });
+
+  it('propagates updates to other mounted instances', () => {
+    const page = renderHook(() => useLPSettings());
+    const modal = renderHook(() => useLPSettings());
+
+    act(() => modal.result.current.updateSettings({ unknownPayerPolicy: 'exclude' }));
+    expect(page.result.current.settings.unknownPayerPolicy).toBe('exclude');
+
+    // A later write from the other instance must not resurrect its stale copy.
+    act(() => page.result.current.updateSettings({ minReputation: 60 }));
+    expect(JSON.parse(localStorage.getItem(SETTINGS_KEY)!)).toMatchObject({
+      minReputation: 60,
+      unknownPayerPolicy: 'exclude',
+    });
+  });
 });

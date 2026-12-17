@@ -31,10 +31,10 @@
  *   defaults to a neutral `50` when `payerScore` is `null`, then subtracts up to `10`
  *   points for funding age (`min(fundingAge / 9, 10)`) and `5` points per recorded
  *   default, clamped to `[0, 100]`.
- * - **Marketplace threshold (`src/components/InvoiceMarketplaceCard.tsx`)**: Displays
- *   `Reputation: Unknown` when `payerScore` is `null`. The `minReputation` gate only
- *   triggers when `payerScore` is non-null (`payerScore && payerScore.score < minReputation`),
- *   so unknown payers are not automatically blocked by `minReputation` (residual risk).
+ * - **Marketplace threshold (`isListedUnderUnknownPolicy`)**: `minReputation` applies to known
+ *   scores only. A missing score means "no history available", not zero, so payers without
+ *   one follow the LP's separate `UnknownPayerPolicy`: `'include'` (default) keeps them
+ *   listed with `Reputation: Unknown`, `'exclude'` removes them while a threshold is set.
  */
 
 export type RiskLevel = 'Low' | 'Medium' | 'High' | 'Unknown';
@@ -43,6 +43,26 @@ export interface PayerScore {
   score: number;
   settled_on_time: number;
   defaults: number;
+}
+
+/** What a minimum reputation threshold does with payers whose score is unavailable. */
+export type UnknownPayerPolicy = 'include' | 'exclude';
+
+/** Whether a payer has a usable score, as opposed to no available history. */
+export function hasKnownScore(payerScore: PayerScore | null | undefined): payerScore is PayerScore {
+  return payerScore != null && Number.isFinite(payerScore.score);
+}
+
+/**
+ * Whether the unknown-payer policy keeps an invoice in the marketplace results. Known scores
+ * are always kept: those below the threshold stay listed but gated behind "Fund Anyway".
+ */
+export function isListedUnderUnknownPolicy(
+  payerScore: PayerScore | null | undefined,
+  minReputation: number,
+  policy: UnknownPayerPolicy
+): boolean {
+  return policy !== 'exclude' || minReputation <= 0 || hasKnownScore(payerScore);
 }
 
 /**
