@@ -9,6 +9,8 @@ export interface HorizonStreamOptions {
   onEvent: (event: ParsedContractEvent) => void;
   onStatusChange?: (status: 'connected' | 'disconnected' | 'polling' | 'error') => void;
   maxReconnectAttempts?: number;
+  cursor?: string;
+  onCursor?: (cursor: string) => void;
 }
 
 export interface HorizonStreamHandle {
@@ -51,7 +53,7 @@ export function connectHorizonTransactionStream(
 
     clearReconnect();
     source?.close();
-    source = new EventSource(getContractTransactionsStreamUrl());
+    source = new EventSource(getContractTransactionsStreamUrl(options.cursor ?? 'now'));
 
     source.onopen = () => {
       attempt = 0;
@@ -61,6 +63,7 @@ export function connectHorizonTransactionStream(
     source.onmessage = (message) => {
       try {
         const tx = JSON.parse(message.data);
+        if (typeof tx?.paging_token === 'string') options.onCursor?.(tx.paging_token);
         const events = parseContractEventsFromTransaction(tx);
         events.forEach((event) => options.onEvent(event));
       } catch {

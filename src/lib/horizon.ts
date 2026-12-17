@@ -6,7 +6,12 @@ export function getHorizonBaseUrl(): string {
     : 'https://horizon-testnet.stellar.org';
 }
 
-export function getContractTransactionsStreamUrl(): string {
+export function getContractTransactionsStreamUrl(cursor: string = 'now'): string {
   const base = getHorizonBaseUrl();
-  return `${base}/transactions?accounts=${CONTRACT_ID}&cursor=now`;
+  const params = new URLSearchParams({
+    accounts: CONTRACT_ID,
+    cursor,
+    order: 'asc',
+  });
+  return `${base}/transactions?${params.toString()}`;
 }
