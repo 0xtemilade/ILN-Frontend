@@ -21,33 +21,6 @@ const nextConfig: NextConfig & { allowedDevOrigins?: string[] } = {
         source: '/:path*',
         headers: [
           {
-            key: 'Content-Security-Policy',
-            value: [
-              "default-src 'self'",
-              "script-src 'self' 'unsafe-inline' 'unsafe-eval' *.vercel.app",
-              "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
-              "font-src 'self' https://fonts.gstatic.com",
-              "img-src 'self' data: https:",
-              "media-src 'self'",
-              [
-                "connect-src 'self'",
-                'https://stellar.expert',
-                'https://horizon.stellar.org',
-                'https://horizon-testnet.stellar.org',
-                'https://rpc-futurenet.stellar.org',
-                'https://soroban-testnet.stellar.org',
-                'https://soroban-rpc.stellar.org',
-                'https://*.supabase.co',
-                'https://api.github.com',
-              ].join(' '),
-              "frame-ancestors 'none'",
-              "object-src 'none'",
-              "base-uri 'self'",
-              "form-action 'self'",
-              'upgrade-insecure-requests',
-            ].join('; '),
-          },
-          {
             key: 'X-Content-Type-Options',
             value: 'nosniff',
           },

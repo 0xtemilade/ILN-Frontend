@@ -3,7 +3,8 @@ import { createHmac, timingSafeEqual } from 'node:crypto';
 import { Resend } from 'resend';
 import { getSupabaseAdmin } from '@/lib/supabase';
 import { routeAlert } from '@/lib/alert-routing';
-import { checkRateLimit, getClientKey } from '@/lib/rate-limit';
+import { checkRateLimit, getClientKey } from "@/lib/rate-limit";
+import { mapWithConcurrency, postWebhook } from "@/lib/net/safe-egress";
 
 /**
  * Instatus incoming webhook (#937 delivery + #936 alert-routing fan-out).
@@ -28,6 +29,8 @@ const WEBHOOK_RATE_LIMIT_MAX = 60;
 const WEBHOOK_RATE_LIMIT_WINDOW_MS = 60 * 1000;
 const WEBHOOK_TIMESTAMP_TOLERANCE_MS = 5 * 60 * 1000;
 const seenWebhookIds = new Map<string, number>();
+const WEBHOOK_CONCURRENCY = 5;
+const WEBHOOK_TIMEOUT_MS = 5000;
 
 function verifyWebhookSignature(rawBody: string, signature: string | null, timestamp: string | null) {
   const secret = process.env.STATUS_WEBHOOK_SECRET;
@@ -146,23 +149,27 @@ export async function POST(req: NextRequest) {
         results.failed += 1;
       }
 
-      if (sub.webhook_url) {
-        try {
-          await fetch(sub.webhook_url, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              incidentId: incident.id,
-              name: incident.name,
-              status: incident.status,
-              url: incident.url,
-            }),
-          });
-          results.webhooked += 1;
-        } catch (err) {
-          console.error('Error posting to subscriber webhook:', err);
-          results.failed += 1;
-        }
+    }
+
+    // Webhook deliveries run with bounded concurrency and a per-request timeout,
+    // so one slow subscriber cannot delay the others. Non-2xx responses and
+    // redirects count as failures.
+    const webhookSubs = (subscribers ?? []).filter((sub) => sub.webhook_url);
+    const webhookPayload = {
+      incidentId: incident.id,
+      name: incident.name,
+      status: incident.status,
+      url: incident.url,
+    };
+    const deliveries = await mapWithConcurrency(webhookSubs, WEBHOOK_CONCURRENCY, (sub) =>
+      postWebhook(sub.webhook_url as string, webhookPayload, WEBHOOK_TIMEOUT_MS),
+    );
+    for (const [index, delivery] of deliveries.entries()) {
+      if (delivery.ok) {
+        results.webhooked += 1;
+      } else {
+        console.error(`Webhook delivery failed for subscriber ${index}:`, delivery.error ?? delivery.status);
+        results.failed += 1;
       }
     }
 
