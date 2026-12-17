@@ -42,6 +42,7 @@ export function useContractEvents(enabled = true) {
   const retryTimeout = useRef<ReturnType<typeof setTimeout> | null>(null);
   const wsHandleRef = useRef<ReturnType<typeof connectIndexerWebSocket> | null>(null);
   const horizonHandleRef = useRef<ReturnType<typeof connectHorizonTransactionStream> | null>(null);
+  const cursorRef = useRef<string>('now');
 
   const connectPolling = useCallback(
     function connectPollingAttempt(attempt: number) {
@@ -49,7 +50,12 @@ export function useContractEvents(enabled = true) {
       // Set once this stream has failed and been handed to the retry below;
       // anything it reports afterwards is stale.
       let retired = false;
+      let sawDisconnect = attempt > 0;
       const handle = connectHorizonTransactionStream({
+        cursor: cursorRef.current,
+        onCursor: (cursor) => {
+          cursorRef.current = cursor;
+        },
         onEvent: (event) => {
           patchInvoiceQueries(queryClient, event);
           setError(null);
@@ -61,10 +67,16 @@ export function useContractEvents(enabled = true) {
           if (status === 'connected') {
             setError(null);
             setRetryCount(0);
+            // Reconnected streams may have missed events; invalidate to backfill fresh state.
+            if (sawDisconnect) {
+              void queryClient.invalidateQueries({ queryKey: invoiceKeys.all });
+            }
+            sawDisconnect = false;
             // The RPC data plane is serving again — close any outage window (#1160).
             journeyRecovery.markRecovered('rpc');
             journeyRecovery.markRecovered('indexer');
           } else if (status === 'error' || status === 'disconnected') {
+            sawDisconnect = true;
             journeyRecovery.markInterruption('rpc', 'horizon_stream');
             // Close the failed stream so its own reconnect loop cannot run
             // alongside this retry. Left open, every disconnect it reports
@@ -106,6 +118,7 @@ export function useContractEvents(enabled = true) {
     // A failing socket can report both `disconnected` and `error`; fall back to
     // Horizon only once so a single outage never opens duplicate streams.
     let fellBack = false;
+    let sawDisconnect = false;
 
     const handle = connectIndexerWebSocket({
       onEvent: (event) => {
@@ -117,9 +130,15 @@ export function useContractEvents(enabled = true) {
         if (fellBack) return;
         setContractEventStreamingActive(status === 'connected');
         if (status === 'connected') {
+          // Reconnected streams may have missed events; invalidate to backfill fresh state.
+          if (sawDisconnect) {
+            void queryClient.invalidateQueries({ queryKey: invoiceKeys.all });
+          }
+          sawDisconnect = false;
           // The indexer stream is live again — close any outage window (#1160).
           journeyRecovery.markRecovered('indexer');
         } else if (status === 'error' || status === 'disconnected') {
+          sawDisconnect = true;
           fellBack = true;
           journeyRecovery.markInterruption('indexer', 'websocket');
           if (process.env.NODE_ENV === 'development') {
@@ -167,6 +186,7 @@ export function useContractEvents(enabled = true) {
   const refresh = useCallback(() => {
     setRetryCount(0);
     setError(null);
+    cursorRef.current = 'now';
     setManualRefresh((n: number) => n + 1);
   }, []);
 

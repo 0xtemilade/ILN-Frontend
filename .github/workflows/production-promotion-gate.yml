@@ -9,7 +9,7 @@ on:
       release_ref:
         description: 'Branch, tag, or SHA to promote to production'
         required: true
-        default: 'develop'
+        default: 'dev'
       staging_url:
         description: 'Staging preview URL verified before promotion'
         required: true

@@ -2,9 +2,9 @@ name: Bundle Size
 
 on:
   pull_request:
-    branches: [main, develop]
+    branches: [main, develop, dev]
   push:
-    branches: [main, develop]
+    branches: [main, develop, dev]
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}

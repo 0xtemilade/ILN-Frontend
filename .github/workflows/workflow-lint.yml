@@ -5,7 +5,7 @@ on:
     paths:
       - '.github/workflows/**'
   push:
-    branches: [main, develop]
+    branches: [main, develop, dev]
     paths:
       - '.github/workflows/**'
 
@@ -21,3 +21,6 @@ jobs:
         with:
           # Fail on syntax errors, undefined secret refs, and shellcheck issues in run: blocks
           flags: '-color'
+
+      - name: Check PR-gating workflows include default branch
+        run: node scripts/check-workflow-default-branch.mjs

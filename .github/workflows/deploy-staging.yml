@@ -5,13 +5,13 @@ name: Deploy Staging (Mainnet-Read Preview)
 # and automatically runs read-only smoke checks to validate release candidate health.
 on:
   push:
-    branches: [develop]
+    branches: [dev]
   workflow_dispatch:
     inputs:
       target_branch:
         description: 'Branch or commit to deploy to staging'
         required: false
-        default: 'develop'
+        default: 'dev'
 
 concurrency:
   group: staging-deployment

@@ -165,8 +165,8 @@ jobs:
       - name: Run tests with full coverage
         # This scans all of src/ for the Codecov report below (informational,
         # fail_ci_if_error: false) - it deliberately zeroes out the thresholds
-        # from vitest.config.ts, which are scoped to the contract layer only
-        # and are already enforced by contract-tests.yml.
+        # from vitest.config.ts. Contract-layer threshold enforcement lives in
+        # contract-tests.yml when that workflow runs for the target branch/PR.
         run: >-
           pnpm exec vitest run
           --coverage

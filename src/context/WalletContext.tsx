@@ -22,6 +22,9 @@ import { trackEvent } from '@/lib/analytics';
 import { journeyRecovery } from '@/lib/journey-recovery-slos';
 import {
   clearWalletStorage,
+  clearWalletDisconnectMarker,
+  hasWalletDisconnectMarker,
+  setWalletDisconnectMarker,
   getStoredWalletProvider,
   setStoredWalletProvider,
   WALLET_ADDRESS_STORAGE_KEY,
@@ -250,7 +253,7 @@ export const WalletProvider: React.FC<WalletProviderProps> = ({
    * not echo the change back to each other.
    */
   const clearLocalSession = useCallback(() => {
-    setAddress(null);
+    updateAddress(null);
     setNetworkMismatch(false);
     setRpcMismatch(false);
     setMismatchDetails(null);
@@ -270,7 +273,7 @@ export const WalletProvider: React.FC<WalletProviderProps> = ({
     }
     clearWalletStorage(window.localStorage, { broadcast: false });
     sessionGenerationRef.current += 1;
-  }, [removeToast]);
+  }, [removeToast, updateAddress]);
 
   const checkNetwork = useCallback(async () => {
     try {
@@ -340,6 +343,13 @@ export const WalletProvider: React.FC<WalletProviderProps> = ({
 
   const checkConnection = useCallback(async () => {
     try {
+      const savedProvider = getStoredWalletProvider();
+      if (hasWalletDisconnectMarker()) return;
+      if (savedProvider === 'walletconnect') {
+        await attemptSilentReconnect();
+        return;
+      }
+      if (savedProvider && savedProvider !== 'freighter') return;
       const installed = extractConnectionState(await isConnected());
       setIsInstalled(installed);
 
@@ -348,18 +358,33 @@ export const WalletProvider: React.FC<WalletProviderProps> = ({
         if (address) {
           updateAddress(address);
           localStorage.setItem(STORAGE_KEY, address);
-          await checkNetwork();
-          // Background refresh: must not block connection setup.
-          void reconcileStaleTransactions();
+        setStoredWalletProvider('freighter');
+        clearWalletDisconnectMarker();
+        await checkNetwork();
+        // Background refresh: must not block connection setup.
+        void reconcileStaleTransactions();
         }
       }
     } catch (e) {
       console.error('Check connection failed', e);
     }
-  }, [checkNetwork, updateAddress]);
+  }, [attemptSilentReconnect, checkNetwork, updateAddress]);
 
   const checkActiveWallet = useCallback(async () => {
     if (!address || checkingWalletRef.current) return;
+    const provider = selectedProvider ?? getStoredWalletProvider();
+    // WalletConnect session is authoritative for non-Freighter connections.
+    if (provider === 'walletconnect') {
+      const wcAddress = getWalletConnectAddress();
+      if (!wcAddress) {
+        sessionGenerationRef.current += 1;
+        updateAddress(null);
+        clearWalletStorage();
+        setSelectedProvider(null);
+      }
+      return;
+    }
+    if (provider && provider !== 'freighter') return;
     checkingWalletRef.current = true;
 
     try {
@@ -388,12 +413,12 @@ export const WalletProvider: React.FC<WalletProviderProps> = ({
         return;
       }
 
-      if (walletAddress !== address) {
+          if (walletAddress !== address) {
         clearWalletStorage();
         localStorage.setItem(STORAGE_KEY, walletAddress);
         setStoredWalletProvider('freighter');
-        setAddress(walletAddress);
         setSelectedProvider('freighter');
+        updateAddress(walletAddress);
         setError('Connected wallet account changed.');
         setErrorCode('wallet_identity_changed');
       }
@@ -401,7 +426,7 @@ export const WalletProvider: React.FC<WalletProviderProps> = ({
       await checkNetwork();
     } catch (walletError) {
       console.error('Failed to verify active wallet identity', walletError);
-      setAddress(null);
+      updateAddress(null);
       setWalletNetwork(null);
       setNetworkMismatch(false);
       setRpcMismatch(false);
@@ -421,7 +446,8 @@ export const WalletProvider: React.FC<WalletProviderProps> = ({
     if (savedProvider === 'walletconnect') {
       const wcAddress = getWalletConnectAddress();
       if (wcAddress) {
-        setAddress(wcAddress);
+        clearWalletDisconnectMarker();
+        updateAddress(wcAddress);
         localStorage.setItem(STORAGE_KEY, wcAddress);
         // Background refresh: must not block connection setup.
         void reconcileStaleTransactions();
@@ -597,6 +623,7 @@ export const WalletProvider: React.FC<WalletProviderProps> = ({
     }
     // ...and every persisted/cached trace of the session (#4), while preserving
     // unsettled pending transactions for reconnect reconciliation (#1292).
+    setWalletDisconnectMarker();
     clearWalletStorage();
     void disconnectWalletConnect();
     trackEvent('wallet_disconnected');
@@ -798,7 +825,8 @@ export const WalletProvider: React.FC<WalletProviderProps> = ({
     try {
       const session = await connectWalletConnect({ address: customAddress });
       if (session?.address) {
-        setAddress(session.address);
+        clearWalletDisconnectMarker();
+        updateAddress(session.address);
         setStoredWalletAddress(session.address);
         setSelectedProvider('walletconnect');
         setStoredWalletProvider('walletconnect');
