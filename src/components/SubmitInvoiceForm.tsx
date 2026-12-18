@@ -108,7 +108,7 @@ export default function SubmitInvoiceForm({ initialValues, prefillId }: SubmitIn
   const router = useRouter();
   const searchParams = useSearchParams();
   const { addToast } = useToast();
-  const { execute, loading: txLoading, error: txError, signingModal } = useTransaction();
+  const { execute, loading: txLoading, signingModal } = useTransaction();
   const {
     address,
     isConnected,
@@ -393,8 +393,8 @@ export default function SubmitInvoiceForm({ initialValues, prefillId }: SubmitIn
       }
     );
 
-    if (!result) {
-      let submitError = txError ?? 'The transaction did not complete successfully.';
+    if (!result.ok) {
+      let submitError = result.error ?? 'The transaction did not complete successfully.';
       if (
         /CapExceeded|MaxInvoiceAmountExceeded|GlobalVolumeCapExceeded|cap\s*exceeded/i.test(
           submitError
@@ -407,9 +407,9 @@ export default function SubmitInvoiceForm({ initialValues, prefillId }: SubmitIn
       return;
     }
 
-    const invoiceId = result.invoiceId.toString();
+    const invoiceId = result.result.invoiceId.toString();
     setSubmittedInvoiceId(invoiceId);
-    setLastTxHash(result.txHash);
+    setLastTxHash(result.result.txHash);
 
     // Best-effort per-invoice referral attribution. Never block on failure.
     const trimmedReferral = referralCode.trim();
