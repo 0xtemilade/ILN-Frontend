@@ -10,7 +10,7 @@
  *
  * Design constraints:
  * - Client-only: all admin pages are 'use client' components; Sentry is
- *   already initialised client-side via sentry.client.config.ts.
+ *   already initialised client-side via instrumentation-client.ts.
  * - Fire-and-forget: audit logging must never block or throw into the UI.
  *   Errors are silently swallowed after a console.warn.
  * - No secrets: the actor field is the wallet address (public on-chain

@@ -14,6 +14,11 @@ export function generateNonce(): string {
   return btoa(binary);
 }
 
+/** The browser Sentry SDK posts events to the DSN's host, which connect-src has to allow. */
+export function sentryConnectSources(dsn = process.env.NEXT_PUBLIC_SENTRY_DSN): string[] {
+  return dsn && URL.canParse(dsn) ? [new URL(dsn).origin] : [];
+}
+
 export function buildPageCsp(nonce: string, isDev: boolean): string {
   const scriptSrc = ["'self'", `'nonce-${nonce}'`, "'strict-dynamic'"];
   if (isDev) scriptSrc.push("'unsafe-eval'");
@@ -35,6 +40,7 @@ export function buildPageCsp(nonce: string, isDev: boolean): string {
       'https://soroban-rpc.stellar.org',
       'https://*.supabase.co',
       'https://api.github.com',
+      ...sentryConnectSources(),
     ].join(' '),
     "frame-ancestors 'none'",
     "object-src 'none'",

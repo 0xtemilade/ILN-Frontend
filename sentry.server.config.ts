@@ -1,12 +1,7 @@
-import * as Sentry from '@sentry/nextjs';
+// Loaded by `register()` in instrumentation.ts for the Node.js runtime.
+import { initSentry, sharedSentryOptions } from './src/lib/sentry-config';
 
-Sentry.init({
-  dsn: process.env.NEXT_PUBLIC_SENTRY_DSN,
-  environment: process.env.NEXT_PUBLIC_SENTRY_ENVIRONMENT ?? 'development',
-
-  tracesSampleRate: process.env.NEXT_PUBLIC_SENTRY_ENVIRONMENT === 'production' ? 0.2 : 1.0,
-
-  // Any error on the transaction-signing API routes is treated as P1 —
-  // alert rules in Sentry are configured to page immediately for these paths.
-  // See docs/sentry-integration.md for the full alert configuration.
-});
+// Any error on the transaction-signing API routes is treated as P1 —
+// alert rules in Sentry are configured to page immediately for these paths.
+// See docs/sentry-integration.md for the full alert configuration.
+initSentry(sharedSentryOptions);

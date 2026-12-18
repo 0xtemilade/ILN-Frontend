@@ -52,6 +52,31 @@ jobs:
           echo "" >> "$GITHUB_STEP_SUMMARY"
           echo "Frozen install left tracked dependency declarations unmodified." >> "$GITHUB_STEP_SUMMARY"
 
+  database-migrations:
+    name: Database migration checks
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: '9.0.0'
+
+      - name: Use Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: '.nvmrc'
+          cache: 'pnpm'
+
+      - name: Verify migration versions and rollback scripts
+        run: pnpm db:verify
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Run migration tests
+        run: pnpm exec vitest run __tests__/supabase-migrations.test.ts
+
   lint:
     runs-on: ubuntu-latest
     steps:
@@ -216,6 +241,12 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       - name: Build
+        # Source maps are uploaded when the Sentry secrets are available. They are not exposed
+        # to pull requests from forks, whose builds skip the upload.
+        env:
+          SENTRY_ORG: ${{ secrets.SENTRY_ORG }}
+          SENTRY_PROJECT: ${{ secrets.SENTRY_PROJECT }}
+          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
         run: pnpm run build
 
   config-drift:

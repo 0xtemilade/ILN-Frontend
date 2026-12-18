@@ -2,8 +2,11 @@ import { useState, useEffect, useCallback } from 'react';
 import { supabase } from '@/lib/supabase';
 import { useWallet } from '@/context/WalletContext';
 import type { NotificationCategory } from '@/context/NotificationContext';
+import type { UnknownPayerPolicy } from '@/utils/risk';
 
 const SETTINGS_KEY = 'iln-lp-settings';
+/** Notifies other mounted `useLPSettings` instances, e.g. the page behind the settings modal. */
+const SETTINGS_CHANGED_EVENT = 'iln:lp-settings-changed';
 
 export interface NotificationPreferences {
   categories: Record<NotificationCategory, boolean>;
@@ -14,6 +17,8 @@ export interface NotificationPreferences {
 
 interface LPSettings {
   minReputation: number;
+  /** Applies only while `minReputation` is above zero. */
+  unknownPayerPolicy: UnknownPayerPolicy;
   notificationPreferences: NotificationPreferences;
 }
 
@@ -32,6 +37,7 @@ const DEFAULT_NOTIFICATION_PREFERENCES: NotificationPreferences = {
 
 const DEFAULT_SETTINGS: LPSettings = {
   minReputation: 0,
+  unknownPayerPolicy: 'include',
   notificationPreferences: DEFAULT_NOTIFICATION_PREFERENCES,
 };
 
@@ -48,6 +54,7 @@ export function useLPSettings() {
         setSettings({
           ...DEFAULT_SETTINGS,
           ...parsed,
+          unknownPayerPolicy: parsed.unknownPayerPolicy === 'exclude' ? 'exclude' : 'include',
           notificationPreferences: {
             ...DEFAULT_NOTIFICATION_PREFERENCES,
             ...(parsed.notificationPreferences ?? {}),
@@ -65,10 +72,22 @@ export function useLPSettings() {
     }
   }, []);
 
-  const updateSettings = (newSettings: Partial<LPSettings>) => {
-    const updated = { ...settings, ...newSettings };
+  useEffect(() => {
+    const onSettingsChanged = (event: Event) => {
+      setSettings((event as CustomEvent<LPSettings>).detail);
+    };
+    window.addEventListener(SETTINGS_CHANGED_EVENT, onSettingsChanged);
+    return () => window.removeEventListener(SETTINGS_CHANGED_EVENT, onSettingsChanged);
+  }, []);
+
+  const saveSettings = useCallback((updated: LPSettings) => {
     setSettings(updated);
     localStorage.setItem(SETTINGS_KEY, JSON.stringify(updated));
+    window.dispatchEvent(new CustomEvent(SETTINGS_CHANGED_EVENT, { detail: updated }));
+  }, []);
+
+  const updateSettings = (newSettings: Partial<LPSettings>) => {
+    saveSettings({ ...settings, ...newSettings });
   };
 
   const updateNotificationPreferences = useCallback(
@@ -82,9 +101,7 @@ export function useLPSettings() {
         },
       };
 
-      const updated = { ...settings, notificationPreferences: updatedPrefs };
-      setSettings(updated);
-      localStorage.setItem(SETTINGS_KEY, JSON.stringify(updated));
+      saveSettings({ ...settings, notificationPreferences: updatedPrefs });
 
       if (updatedPrefs.emailEnabled && updatedPrefs.email && address) {
         supabase
@@ -112,7 +129,7 @@ export function useLPSettings() {
           });
       }
     },
-    [settings, address]
+    [settings, address, saveSettings]
   );
 
   return {

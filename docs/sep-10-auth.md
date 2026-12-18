@@ -30,7 +30,7 @@ Do not use real signing or JWT secrets on a public repository, set these values 
 
 ## Persistent replay protection
 
-Apply [supabase/migrations/002_sep10_auth_challenges.sql](../supabase/migrations/002_sep10_auth_challenges.sql) to each Supabase environment before enabling the endpoints. The table is protected by RLS and has no anon/authenticated grants; only the server-side service-role client accesses it. A challenge is consumed through an atomic delete after SEP-10 verification, so a challenge cannot exchange for multiple sessions. If any required configuration, migration, or database operation is unavailable, the endpoints return an explicit error and do not issue a challenge or JWT.
+Apply [supabase/migrations/003_sep10_auth_challenges.sql](../supabase/migrations/003_sep10_auth_challenges.sql) to each Supabase environment before enabling the endpoints. The table is protected by RLS and has no anon/authenticated grants; only the server-side service-role client accesses it. A challenge is consumed through an atomic delete after SEP-10 verification, so a challenge cannot exchange for multiple sessions. If any required configuration, migration, or database operation is unavailable, the endpoints return an explicit error and do not issue a challenge or JWT.
 
 ## Local verification and operations
 

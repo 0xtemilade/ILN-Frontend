@@ -22,22 +22,32 @@ Sentry provides:
 The package was added to `dependencies`:
 
 ```json
-"@sentry/nextjs": "^9.0.0"
+"@sentry/nextjs": "10.78.0"
 ```
+
+Version 10 is required. Next.js 16 builds with Turbopack, which does not run webpack plugins: version 9 skips source map upload under Turbopack and does not list Next.js 16 as a supported peer. Version 10 uploads from Next's `runAfterProductionCompile` hook instead.
 
 ---
 
 ## Configuration Files
 
-Three Sentry config files live at the project root (loaded by Next.js before each runtime context initialises):
+Sentry is initialized through the Next.js instrumentation files, which Turbopack and webpack both load. Nothing depends on webpack injecting a config file.
 
-| File | Runtime |
-|---|---|
-| `sentry.client.config.ts` | Browser (client components, client-side routing) |
-| `sentry.server.config.ts` | Node.js (API routes, server components, middleware) |
-| `sentry.edge.config.ts` | Vercel Edge Runtime (edge API routes, middleware) |
+| File                          | Role                                                                                                      |
+| ----------------------------- | --------------------------------------------------------------------------------------------------------- |
+| `instrumentation-client.ts`   | Initializes the browser SDK before hydration and reports router transitions                               |
+| `instrumentation.ts`          | `register()` loads the config for the current server runtime; `onRequestError` captures request errors     |
+| `sentry.server.config.ts`     | Node.js runtime (API routes, server components)                                                           |
+| `sentry.edge.config.ts`       | Edge runtime                                                                                              |
+| `src/lib/sentry-config.ts`    | Options shared by all runtimes (DSN, sampling, PII scrubbing) and the `initSentry` guard                   |
+| `src/lib/errorTracking.ts`    | `reportError()` sends handled errors to the SDK with browser, OS and wallet tags                          |
+| `app/global-error.tsx`        | Reports errors that crash the root layout                                                                 |
 
-The `next.config.ts` wraps the Next.js config with `withSentryConfig` to enable source map upload during `next build`.
+`initSentry` does nothing when `NEXT_PUBLIC_SENTRY_DSN` is empty or the SDK is already initialized, so local development runs without Sentry unless you set a DSN.
+
+Do not add a `sentry.client.config.ts`. The SDK injects that file into webpack builds, which would initialize the browser SDK a second time.
+
+The browser sends events directly to the DSN's host, so `buildPageCsp` in `src/lib/security/csp.ts` (applied per request by `proxy.ts`) adds that origin to the page CSP `connect-src` directive.
 
 ---
 
@@ -61,20 +71,7 @@ Any error touching the Soroban transaction-signing flow pages immediately rather
 
 ### CSP Violation Feed Integration
 
-Sentry's `BrowserTracing` integration and the existing `/api/csp-report` endpoint feed into the same detection pipeline. CSP violations are forwarded to Sentry as `security_report` events via the `SecurityReporting` integration, so the on-call rotation sees both JavaScript runtime errors and browser policy violations in a single pane.
-
-Configure in `sentry.client.config.ts`:
-
-```typescript
-Sentry.init({
-  // ...
-  integrations: [
-    Sentry.browserTracingIntegration(),
-    // Forward CSP reports received at /api/csp-report as Sentry events
-    Sentry.browserApiErrorsIntegration(),
-  ],
-});
-```
+CSP violations are not forwarded to Sentry yet: the app has no `/api/csp-report` endpoint and the policy sets no `report-uri`. Use Sentry's security endpoint for the project (_Settings → Security Headers_) when adding one.
 
 ---
 
@@ -99,9 +96,9 @@ The `SENTRY_AUTH_TOKEN` is a CI secret — add it in Vercel project settings und
 
 ## Source Maps
 
-Source maps are uploaded automatically during `next build` by `withSentryConfig`. This means stack traces in Sentry show the original TypeScript source lines rather than minified output.
+`withSentryConfig` uploads source maps at the end of `next build` when `SENTRY_AUTH_TOKEN` is set. The CI `build` job passes the `SENTRY_ORG`, `SENTRY_PROJECT` and `SENTRY_AUTH_TOKEN` repository secrets; GitHub does not expose them to pull requests from forks, so those builds skip the upload. This means stack traces in Sentry show the original TypeScript source lines rather than minified output.
 
-Source maps are **deleted from the Vercel CDN after upload** (the `hideSourceMaps: true` option) so they are not publicly downloadable — they live only in Sentry's secure storage.
+Source maps are **deleted from the build output after upload** (`deleteSourcemapsAfterUpload: true`), and browser source maps are not generated at all without a token, so they are never publicly downloadable.
 
 ---
 
@@ -110,7 +107,7 @@ Source maps are **deleted from the Vercel CDN after upload** (the `hideSourceMap
 After deploying with the Sentry config active:
 
 1. Open the app in a browser with the console visible.
-2. In the browser console, call `Sentry.captureMessage('test-event', 'warning')`.
+2. In the browser console, run `setTimeout(() => { throw new Error('test-event') })`.
 3. Navigate to the Sentry dashboard → _ILN Frontend_ project → _Issues_.
 4. Confirm the `test-event` issue appears within 30 seconds.
 5. Click the issue — verify the stack trace resolves to TypeScript source lines (confirms source maps are working).
@@ -123,13 +120,12 @@ For the alert rules, verify by triggering a test alert from Sentry's _Alerts_ �
 ## Rollout Checklist
 
 - [ ] Add `@sentry/nextjs` to `package.json` and run `pnpm install`.
-- [ ] Create `sentry.client.config.ts`, `sentry.server.config.ts`, `sentry.edge.config.ts` (see config files committed in this branch).
+- [ ] Initialize the SDK in `instrumentation-client.ts` and `instrumentation.ts` (see [Configuration Files](#configuration-files)).
 - [ ] Update `next.config.ts` with `withSentryConfig` wrapper (committed in this branch).
 - [ ] Add `NEXT_PUBLIC_SENTRY_DSN`, `SENTRY_ORG`, `SENTRY_PROJECT`, `SENTRY_AUTH_TOKEN` to Vercel project settings.
 - [ ] Configure alert rules in Sentry dashboard (P1 signing-path, P2 general error rate).
 - [ ] Verify integration in staging (step-by-step above).
 - [ ] Update `incident-response.md` Section 6.1 to reference Sentry as a detection mechanism (done in this PR).
-- [ ] Confirm CSP report → Sentry pipeline working by checking `#sec-incidents` after a synthetic CSP violation.
 
 ---
 

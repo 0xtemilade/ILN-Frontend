@@ -1,8 +1,8 @@
 /**
  * Sentry event & breadcrumb data-scrubbing policy (Issue #1355).
  *
- * Source of truth for client-side telemetry redaction before events leave the
- * browser via `sentry.client.config.ts`:
+ * Source of truth for telemetry redaction before events leave the
+ * browser or server via `src/lib/sentry-config.ts`:
  * - Wallet addresses (Stellar public keys `G...`, contract IDs `C...`, muxed
  *   accounts `M...`) and secret seeds (`S...`).
  * - Invoice identifiers in route paths (`/i/<id>`, `/pay/<id>`, `/invoices/<id>`),

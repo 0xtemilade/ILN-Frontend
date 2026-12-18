@@ -48,6 +48,15 @@ describe('LPSettingsModal', () => {
     expect(updateSettingsMock).toHaveBeenCalledWith({ minReputation: 50 });
   });
 
+  it('lets the LP exclude payers without a score', () => {
+    render(<LPSettingsModal isOpen onClose={vi.fn()} />);
+    const checkbox = screen.getByLabelText('Include payers without a score');
+    expect(checkbox).toBeChecked();
+    expect(checkbox).toHaveAccessibleDescription(/unavailable, not that their score is zero/);
+    fireEvent.click(checkbox);
+    expect(updateSettingsMock).toHaveBeenCalledWith({ unknownPayerPolicy: 'exclude' });
+  });
+
   it('toggles a notification category checkbox', () => {
     render(<LPSettingsModal isOpen onClose={vi.fn()} />);
     fireEvent.click(screen.getByText('lp events').closest('label')!.querySelector('input')!);

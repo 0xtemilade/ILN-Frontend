@@ -7,7 +7,7 @@ import { useApprovedTokens } from '@/hooks/useApprovedTokens';
 import { usePayerScores } from '@/hooks/usePayerScores';
 import { Invoice, getInvoice } from '@/utils/soroban';
 import { calculateYield, formatTokenAmount, formatAddress, formatDate } from '@/utils/format';
-import { RiskLevel } from '@/utils/risk';
+import { RiskLevel, isListedUnderUnknownPolicy } from '@/utils/risk';
 import Navbar from '@/components/Navbar';
 import InvoiceMarketplaceCard from '@/components/InvoiceMarketplaceCard';
 import GovernanceCapsBanner from '@/components/GovernanceCapsBanner';
@@ -54,7 +54,7 @@ export default function MarketplacePage() {
   const [filterBookmarked, setFilterBookmarked] = useState(false);
   const [compareIds, setCompareIds] = useState<string[]>([]);
   const [showCompareModal, setShowCompareModal] = useState(false);
-  const { settings } = useLPSettings();
+  const { settings, updateSettings } = useLPSettings();
   const { isBookmarked, toggleBookmark, count: bookmarkCount, atLimit } = useBookmarks();
 
   const toggleCompare = useCallback((id: string) => {
@@ -77,10 +77,19 @@ export default function MarketplacePage() {
   );
 
   // Fetch payer scores and risk levels
-  const { scores: payerScores, risks: payerRisks } = usePayerScores(pendingInvoices);
+  const {
+    scores: payerScores,
+    risks: payerRisks,
+    loading: scoresLoading,
+  } = usePayerScores(pendingInvoices);
+
+  const excludesUnknownPayers =
+    settings.minReputation > 0 && settings.unknownPayerPolicy === 'exclude';
+  // Until scores arrive every payer looks unknown, so the filtered list is not meaningful yet.
+  const resultsLoading = loading || (excludesUnknownPayers && scoresLoading);
 
   // Apply filters
-  const filtered = useMemo(() => {
+  const matchingFilters = useMemo(() => {
     let result = pendingInvoices;
 
     if (filterTokens.length > 0) {
@@ -146,6 +155,20 @@ export default function MarketplacePage() {
     isBookmarked,
   ]);
 
+  // Apply the unknown-payer policy before sorting so the cards, count and pagination agree
+  const filtered = useMemo(
+    () =>
+      matchingFilters.filter((inv: Invoice) =>
+        isListedUnderUnknownPolicy(
+          payerScores.get(inv.payer),
+          settings.minReputation,
+          settings.unknownPayerPolicy
+        )
+      ),
+    [matchingFilters, payerScores, settings.minReputation, settings.unknownPayerPolicy]
+  );
+  const hiddenUnknownCount = matchingFilters.length - filtered.length;
+
   // Sort
   const sorted = useMemo(() => {
     const arr = [...filtered];
@@ -167,7 +190,9 @@ export default function MarketplacePage() {
 
   // Paginate
   const totalPages = Math.ceil(sorted.length / PAGE_SIZE);
-  const paginated = sorted.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
+  // Changing the risk settings can shrink the results below the page being viewed
+  const currentPage = Math.min(page, Math.max(totalPages, 1));
+  const paginated = sorted.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
 
   const toggleSort = (key: SortKey) => {
     if (sortKey === key) {
@@ -185,7 +210,8 @@ export default function MarketplacePage() {
     (filterMaxAmount ? 1 : 0) +
     (filterRisks.length > 0 ? 1 : 0) +
     (Number(filterMinDiscount) > 0 ? 1 : 0) +
-    (filterStartDate || filterEndDate ? 1 : 0);
+    (filterStartDate || filterEndDate ? 1 : 0) +
+    (excludesUnknownPayers ? 1 : 0);
 
   const clearAllFilters = () => {
     setFilterTokens([]);
@@ -195,6 +221,9 @@ export default function MarketplacePage() {
     setFilterMinDiscount('');
     setFilterStartDate('');
     setFilterEndDate('');
+    if (settings.unknownPayerPolicy === 'exclude') {
+      updateSettings({ unknownPayerPolicy: 'include' });
+    }
     setPage(1);
   };
 
@@ -461,11 +490,21 @@ export default function MarketplacePage() {
 
         {/* Results count */}
         <p className="text-sm text-on-surface-variant mb-4">
-          {sorted.length} invoice{sorted.length !== 1 ? 's' : ''} available
+          {resultsLoading
+            ? 'Loading invoices…'
+            : `${sorted.length} invoice${sorted.length !== 1 ? 's' : ''} available`}
         </p>
+        {settings.minReputation > 0 && !resultsLoading && (
+          <p className="text-sm text-on-surface-variant -mt-3 mb-4">
+            Minimum reputation {settings.minReputation}.{' '}
+            {excludesUnknownPayers
+              ? `${hiddenUnknownCount} invoice${hiddenUnknownCount !== 1 ? 's' : ''} hidden because the payer has no score.`
+              : 'Payers without a score are included: their history is unavailable, not zero.'}
+          </p>
+        )}
 
         <ErrorBoundary onRetry={() => void refetch()}>
-          {loading && paginated.length === 0 ? (
+          {resultsLoading && paginated.length === 0 ? (
             <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
               {Array.from({ length: 6 }).map((_, i) => (
                 <div
@@ -489,7 +528,9 @@ export default function MarketplacePage() {
               </span>
               <p className="font-medium text-on-surface">No Pending Invoices</p>
               <p className="mt-1 text-sm text-on-surface-variant">
-                There are currently no invoices matching your filters.
+                {hiddenUnknownCount > 0
+                  ? 'Every matching invoice is from a payer without a score, and your risk settings exclude those payers.'
+                  : 'There are currently no invoices matching your filters.'}
               </p>
             </div>
           ) : (
@@ -521,18 +562,18 @@ export default function MarketplacePage() {
         {totalPages > 1 && (
           <div className="flex items-center justify-center gap-2 mt-8">
             <button
-              onClick={() => setPage((p) => Math.max(1, p - 1))}
-              disabled={page === 1}
+              onClick={() => setPage(Math.max(1, currentPage - 1))}
+              disabled={currentPage === 1}
               className="px-3 py-2 rounded-lg text-sm font-bold border border-outline-variant/30 disabled:opacity-40 hover:bg-surface-variant/20"
             >
               Previous
             </button>
             <span className="text-sm text-on-surface-variant px-3">
-              Page {page} of {totalPages}
+              Page {currentPage} of {totalPages}
             </span>
             <button
-              onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-              disabled={page === totalPages}
+              onClick={() => setPage(Math.min(totalPages, currentPage + 1))}
+              disabled={currentPage === totalPages}
               className="px-3 py-2 rounded-lg text-sm font-bold border border-outline-variant/30 disabled:opacity-40 hover:bg-surface-variant/20"
             >
               Next
