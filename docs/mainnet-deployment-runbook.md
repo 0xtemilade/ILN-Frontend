@@ -46,7 +46,6 @@ The table below defines the formal configuration diff specification between Test
 | **Must Differ** | `NEXT_PUBLIC_INDEXER_WS_URL`         | `ws://localhost:8080/ws`              | Production WebSocket endpoint                    | Must use `wss://` (or production domain), not localhost.                              |
 | **Must Differ** | `NEXT_PUBLIC_APP_VERSION`            | `dev`                                 | Semantic release tag (e.g. `1.0.0`)              | Cannot be `dev`.                                                                      |
 | **Must Match**  | `NEXT_PUBLIC_TESTNET_XLM_TOKEN_ID`   | `native-xlm`                          | `native-xlm`                                     | Invariant: native XLM asset identifier is network-agnostic.                           |
-| **Must Match**  | `NEXT_PUBLIC_NFT_METADATA_METHOD`    | `token_uri`                           | `token_uri`                                      | Invariant: Soroban NFT smart contract interface method name.                          |
 | **Forbidden**   | `NEXT_PUBLIC_API_MOCKING`            | `disabled`                            | `disabled` or unset                              | Mock Service Worker (MSW) must **never** be enabled (`enabled`/`true`) in production. |
 
 > **Naming note:** the codebase and CI use `public` (not `mainnet`) as the value of `NEXT_PUBLIC_STELLAR_NETWORK`

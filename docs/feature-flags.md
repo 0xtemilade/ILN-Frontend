@@ -15,11 +15,10 @@ The frontend uses a small set of public environment flags to gate optional produ
 
 These values do not toggle the feature on their own, but they change how NFT display behaves when `NEXT_PUBLIC_NFT_ENABLED=true`:
 
-| Variable                          | Default       | Purpose                                                 |
-| --------------------------------- | ------------- | ------------------------------------------------------- |
-| `NEXT_PUBLIC_NFT_CONTRACT_ID`     | `CONTRACT_ID` | Optional override for the NFT contract address.         |
-| `NEXT_PUBLIC_NFT_METADATA_METHOD` | `token_uri`   | The read method used to resolve NFT metadata.           |
-| `NEXT_PUBLIC_NFT_EVENT_HINTS`     | empty         | Optional event hints used to improve NFT event parsing. |
+| Variable                      | Default       | Purpose                                                 |
+| ----------------------------- | ------------- | ------------------------------------------------------- |
+| `NEXT_PUBLIC_NFT_CONTRACT_ID` | `CONTRACT_ID` | Optional override for the NFT contract address.         |
+| `NEXT_PUBLIC_NFT_EVENT_HINTS` | empty         | Optional event hints used to improve NFT event parsing. |
 
 ## Current behavior and interactions
 
@@ -39,6 +38,7 @@ Every feature flag follows five stages. The goal is to keep flags as temporary s
 A new boolean `NEXT_PUBLIC_<FEATURE>_ENABLED` flag is added to `src/constants.ts` and `src/lib/env.ts`. The gated component early-returns `null` when the flag is off. The flag is documented in the table above and a tracking entry is added to the [Flag tracking table](#flag-tracking-table) below.
 
 **Checklist:**
+
 - Add flag to `src/constants.ts` (exported boolean).
 - Add flag to `src/lib/env.ts` (typed `booleanEnv()` entry).
 - Gate the component with `if (!isEnabled) return null;`.
@@ -50,6 +50,7 @@ A new boolean `NEXT_PUBLIC_<FEATURE>_ENABLED` flag is added to `src/constants.ts
 The flag is set to `true` in a preview/staging environment and monitored for errors and usage via the `trackEvent` telemetry (see [Feature flag usage telemetry](../src/lib/analytics.ts)). The canary window is typically **1–2 weeks** depending on feature risk.
 
 **Go/no-go criteria for advancing to Stage 3:**
+
 - No increase in Sentry error rate for the gated feature's routes/components.
 - Telemetry shows the feature is being exercised by real users (non-zero `feature_seen` events).
 - No critical bugs reported against the feature.
@@ -73,6 +74,7 @@ Once the feature is confirmed stable, the flag enters a deprecation window:
 The flag, its env var, and all conditional rendering branches are removed. This is a **breaking change** for any deployment that relied on the flag being set to `false` to hide the feature.
 
 **Removal checklist:**
+
 - Remove the flag from `src/constants.ts` and `src/lib/env.ts`.
 - Remove the early-return guard from the component.
 - Remove the flag from `.env.example` and any deployment configs.
@@ -86,14 +88,15 @@ The flag, its env var, and all conditional rendering branches are removed. This 
 
 Tracks the lifecycle stage and sunset target for each flag. Update this table when a flag's stage changes.
 
-| Flag | Current Stage | Introduced | Fully Enabled Since | Sunset Target | Removal Issue |
-|---|---|---|---|---|---|
-| `NEXT_PUBLIC_ORACLE_ENABLED` | Stage 1 (introduction) | — | — | — | — |
-| `NEXT_PUBLIC_NFT_ENABLED` | Stage 1 (introduction) | — | — | — | — |
-| `NEXT_PUBLIC_INSURANCE_POOL_ENABLED` | Stage 1 (introduction) | — | — | — | — |
-| `NEXT_PUBLIC_MAINTENANCE_MODE` | Permanent (not eligible for removal) | — | — | — | — |
+| Flag                                 | Current Stage                        | Introduced | Fully Enabled Since | Sunset Target | Removal Issue |
+| ------------------------------------ | ------------------------------------ | ---------- | ------------------- | ------------- | ------------- |
+| `NEXT_PUBLIC_ORACLE_ENABLED`         | Stage 1 (introduction)               | —          | —                   | —             | —             |
+| `NEXT_PUBLIC_NFT_ENABLED`            | Stage 1 (introduction)               | —          | —                   | —             | —             |
+| `NEXT_PUBLIC_INSURANCE_POOL_ENABLED` | Stage 1 (introduction)               | —          | —                   | —             | —             |
+| `NEXT_PUBLIC_MAINTENANCE_MODE`       | Permanent (not eligible for removal) | —          | —                   | —             | —             |
 
 **Notes:**
+
 - `NEXT_PUBLIC_MAINTENANCE_MODE` is an operational flag, not a feature flag. It is not subject to the lifecycle process and should remain indefinitely.
 - `NEXT_PUBLIC_STELLAR_NETWORK` is a configuration flag (not boolean), also not subject to the lifecycle process.
 
@@ -103,10 +106,10 @@ Tracks the lifecycle stage and sunset target for each flag. Update this table wh
 
 Usage data for flag-gated features is collected via `trackEvent` calls in each gated component. Events follow the existing `iln:analytics` CustomEvent pattern (see `src/lib/analytics.ts`).
 
-| Event name | Properties | Emitted by |
-|---|---|---|
-| `oracle_badge_seen` | `{ verified: boolean }` | `OracleBadge` |
-| `nft_card_seen` | `{ invoice_id: string, status: string }` | `InvoiceNftCard` |
-| `insurance_panel_seen` | `{ is_enrolled: boolean }` | `InsurancePoolPanel` |
+| Event name             | Properties                               | Emitted by           |
+| ---------------------- | ---------------------------------------- | -------------------- |
+| `oracle_badge_seen`    | `{ verified: boolean }`                  | `OracleBadge`        |
+| `nft_card_seen`        | `{ invoice_id: string, status: string }` | `InvoiceNftCard`     |
+| `insurance_panel_seen` | `{ is_enrolled: boolean }`               | `InsurancePoolPanel` |
 
 These events are lightweight, privacy-respecting, and carry no PII. They are used to inform go-live decisions during the canary rollout (Stage 2) and confirm adoption before sunset (Stage 3→4).

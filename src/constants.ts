@@ -46,8 +46,6 @@ export const ILN_TOKEN_CONTRACT_ID = process.env.NEXT_PUBLIC_ILN_TOKEN_CONTRACT_
 export const NEXT_PUBLIC_NFT_ENABLED = process.env.NEXT_PUBLIC_NFT_ENABLED === 'true';
 /** Optional override for a dedicated NFT contract. Defaults to {@link CONTRACT_ID}. */
 export const NFT_CONTRACT_ID = process.env.NEXT_PUBLIC_NFT_CONTRACT_ID || CONTRACT_ID;
-/** Optional Soroban read method used to resolve a metadata URI for `tokenId`. */
-export const NFT_METADATA_METHOD = process.env.NEXT_PUBLIC_NFT_METADATA_METHOD || 'token_uri';
 /**
  * Optional hints to improve event parsing without code changes.
  * Format: `mint:Minted,mint;transfer:Transfer,transfer;burn:Burned,burn`

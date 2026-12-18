@@ -57,6 +57,8 @@ export interface AuditedPendingTransactionRecord {
   address?: string;
   createdAt: number;
   lastCheckedAt?: number;
+  /** Unix seconds after which a transaction with this time bound cannot land. */
+  maxTime?: number;
   status: AuditedPendingTransactionStatus;
 }
 
@@ -95,13 +97,15 @@ const ALLOWED_PENDING_TX_KEYS = new Set([
   'address',
   'createdAt',
   'lastCheckedAt',
+  'maxTime',
   'status',
 ]);
 
 const STELLAR_SECRET_SEED_RE = /\bS[A-Z2-7]{55}\b/;
 const STELLAR_PUBLIC_KEY_RE = /^G[A-Z2-7]{55}$/;
 const EMAIL_PII_RE = /[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i;
-const JWT_OR_BEARER_RE = /\bBearer\s+\S+|\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b/i;
+const JWT_OR_BEARER_RE =
+  /\bBearer\s+\S+|\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b/i;
 const PEM_OR_SECRET_LABEL_RE = /-----BEGIN [A-Z ]*PRIVATE KEY-----|mnemonic|seed\s*phrase/i;
 const LONG_BASE64_XDR_RE = /^(?:[A-Za-z0-9+/]{80,}={0,2})$/;
 
@@ -160,7 +164,8 @@ export function sanitizePendingTransactionRecord(
 
   const status: AuditedPendingTransactionStatus =
     obj.status === 'confirming' ? 'confirming' : 'submitted';
-  let sanitized = strippedFields.length > 0 || (obj.status !== 'submitted' && obj.status !== 'confirming');
+  let sanitized =
+    strippedFields.length > 0 || (obj.status !== 'submitted' && obj.status !== 'confirming');
 
   const record: AuditedPendingTransactionRecord = {
     hash,
@@ -215,6 +220,13 @@ export function sanitizePendingTransactionRecord(
   } else if (obj.lastCheckedAt !== undefined) {
     sanitized = true;
     strippedFields.push('lastCheckedAt');
+  }
+
+  if (typeof obj.maxTime === 'number' && Number.isSafeInteger(obj.maxTime) && obj.maxTime >= 0) {
+    record.maxTime = obj.maxTime;
+  } else if (obj.maxTime !== undefined) {
+    sanitized = true;
+    strippedFields.push('maxTime');
   }
 
   return { status: 'valid', record, sanitized, strippedFields };
@@ -333,10 +345,14 @@ export function auditPendingTransactionsStorage(
   if (expiredCount > 0 || rejectedCount > 0) {
     const parts: string[] = [];
     if (expiredCount > 0) {
-      parts.push(`${expiredCount} expired pending transaction ${expiredCount === 1 ? 'record' : 'records'}`);
+      parts.push(
+        `${expiredCount} expired pending transaction ${expiredCount === 1 ? 'record' : 'records'}`
+      );
     }
     if (rejectedCount > 0) {
-      parts.push(`${rejectedCount} invalid pending transaction ${rejectedCount === 1 ? 'record' : 'records'}`);
+      parts.push(
+        `${rejectedCount} invalid pending transaction ${rejectedCount === 1 ? 'record' : 'records'}`
+      );
     }
     recoveryMessage = `Cleared ${parts.join(' and ')}. Check your wallet activity or Stellar Explorer to confirm settlement before retrying.`;
   }

@@ -17,14 +17,14 @@ surface and must reflect **Complete** for every artifact row before proceeding.
 All four readiness artifacts must be **Complete** before starting this runbook. Verify each against the
 per-feature dashboard in [docs/mainnet-launch-notes.md](mainnet-launch-notes.md#per-feature-readiness-dashboard).
 
-| Artifact | Required state | Where to verify |
-| --- | --- | --- |
-| Smoke test coverage | At least one test in `e2e/mainnet-smoke.spec.ts` exercises the `InvoiceNftCard` surface on `/i/[id]` | PR history or CI run against `dev` |
-| Visual baseline | A Chromatic story for `InvoiceNftCard` in the enabled state exists and is approved | Chromatic project dashboard |
-| Rollback step | Step 1 of [docs/incident-response.md](incident-response.md#step-1-execute-feature-flag-kill-switches) lists `NEXT_PUBLIC_NFT_ENABLED=false` as a kill-switch | Current file — already present |
-| Flag review | `docs/feature-flags.md` flag tracking table shows Stage 1 (introduction) and `false` default confirmed | [docs/feature-flags.md](feature-flags.md#flag-tracking-table) |
-| NFT contract deployed | `NEXT_PUBLIC_NFT_CONTRACT_ID` points at a verified mainnet NFT contract | Vercel production environment variables |
-| Backend ADR-007 readiness | The backend NFT invoice representation (ADR-007) is complete and the mainnet contract is verified | [ILN-Smart-Contract ADR-007 and mainnet launch checklist](https://github.com/Invoice-Liquidity-Network/ILN-Smart-Contract/blob/dev/docs/mainnet-launch-checklist.md) |
+| Artifact                  | Required state                                                                                                                                               | Where to verify                                                                                                                                                      |
+| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Smoke test coverage       | At least one test in `e2e/mainnet-smoke.spec.ts` exercises the `InvoiceNftCard` surface on `/i/[id]`                                                         | PR history or CI run against `dev`                                                                                                                                   |
+| Visual baseline           | A Chromatic story for `InvoiceNftCard` in the enabled state exists and is approved                                                                           | Chromatic project dashboard                                                                                                                                          |
+| Rollback step             | Step 1 of [docs/incident-response.md](incident-response.md#step-1-execute-feature-flag-kill-switches) lists `NEXT_PUBLIC_NFT_ENABLED=false` as a kill-switch | Current file — already present                                                                                                                                       |
+| Flag review               | `docs/feature-flags.md` flag tracking table shows Stage 1 (introduction) and `false` default confirmed                                                       | [docs/feature-flags.md](feature-flags.md#flag-tracking-table)                                                                                                        |
+| NFT contract deployed     | `NEXT_PUBLIC_NFT_CONTRACT_ID` points at a verified mainnet NFT contract                                                                                      | Vercel production environment variables                                                                                                                              |
+| Backend ADR-007 readiness | The backend NFT invoice representation (ADR-007) is complete and the mainnet contract is verified                                                            | [ILN-Smart-Contract ADR-007 and mainnet launch checklist](https://github.com/Invoice-Liquidity-Network/ILN-Smart-Contract/blob/dev/docs/mainnet-launch-checklist.md) |
 
 The backend ADR-007 completion and mainnet NFT contract deployment are **hard blockers**. The NFT display
 flag controls only the frontend rendering; the underlying data still comes from the contract interface
@@ -36,11 +36,10 @@ contract interface. See [Cross-linking with backend ADR-007](#cross-linking-with
 Beyond the feature flag, three related environment variables must be set correctly before the flag is
 flipped (see [docs/feature-flags.md](feature-flags.md#related-nft-configuration)):
 
-| Variable | Required value | Notes |
-| --- | --- | --- |
-| `NEXT_PUBLIC_NFT_CONTRACT_ID` | Verified mainnet NFT contract address | Must be a 56-char Stellar contract ID (`C...`); must differ from testnet value |
-| `NEXT_PUBLIC_NFT_METADATA_METHOD` | `token_uri` (invariant) | Do not change — this is the Soroban NFT interface method name |
-| `NEXT_PUBLIC_NFT_EVENT_HINTS` | Optional; set per ADR-007 spec if required | Confirm expected value with backend team |
+| Variable                      | Required value                             | Notes                                                                          |
+| ----------------------------- | ------------------------------------------ | ------------------------------------------------------------------------------ |
+| `NEXT_PUBLIC_NFT_CONTRACT_ID` | Verified mainnet NFT contract address      | Must be a 56-char Stellar contract ID (`C...`); must differ from testnet value |
+| `NEXT_PUBLIC_NFT_EVENT_HINTS` | Optional; set per ADR-007 spec if required | Confirm expected value with backend team                                       |
 
 These variables are validated by the `CI / config-drift` check. Run `pnpm run env:drift-check` locally
 after updating them to confirm no drift violations are introduced.
@@ -264,16 +263,16 @@ coordination record in
 This runbook uses the feature flag system documented in [docs/feature-flags.md](feature-flags.md). Key
 references for this feature:
 
-| Item | Value |
-| --- | --- |
-| Flag name | `NEXT_PUBLIC_NFT_ENABLED` |
-| Default | `false` |
-| Component gated | `src/components/InvoiceNftCard.tsx` |
-| Route affected | `/i/[id]` (Invoice Detail page) |
-| Related env vars | `NEXT_PUBLIC_NFT_CONTRACT_ID`, `NEXT_PUBLIC_NFT_METADATA_METHOD`, `NEXT_PUBLIC_NFT_EVENT_HINTS` |
-| Telemetry event | `nft_card_seen` (`{ invoice_id: string, status: string }`) |
+| Item                    | Value                                                                                 |
+| ----------------------- | ------------------------------------------------------------------------------------- |
+| Flag name               | `NEXT_PUBLIC_NFT_ENABLED`                                                             |
+| Default                 | `false`                                                                               |
+| Component gated         | `src/components/InvoiceNftCard.tsx`                                                   |
+| Route affected          | `/i/[id]` (Invoice Detail page)                                                       |
+| Related env vars        | `NEXT_PUBLIC_NFT_CONTRACT_ID`, `NEXT_PUBLIC_NFT_EVENT_HINTS`                          |
+| Telemetry event         | `nft_card_seen` (`{ invoice_id: string, status: string }`)                            |
 | Current lifecycle stage | Stage 1 (introduction) — see [feature-flags.md](feature-flags.md#flag-tracking-table) |
-| Kill-switch command | `vercel env add NEXT_PUBLIC_NFT_ENABLED production false && vercel --prod` |
+| Kill-switch command     | `vercel env add NEXT_PUBLIC_NFT_ENABLED production false && vercel --prod`            |
 
 ---
 

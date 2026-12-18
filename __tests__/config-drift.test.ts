@@ -37,9 +37,7 @@ describe('Configuration Drift Detection', () => {
     });
 
     it('should throw an error for non-existent files', () => {
-      expect(() => parseEnvFile('non-existent.env', root)).toThrow(
-        /Environment file not found/
-      );
+      expect(() => parseEnvFile('non-existent.env', root)).toThrow(/Environment file not found/);
     });
   });
 
@@ -95,7 +93,10 @@ describe('Configuration Drift Detection', () => {
   describe('MUST_DIFFER Rule Violations', () => {
     it('should fail if NEXT_PUBLIC_STELLAR_NETWORK is set to testnet in production', () => {
       const testnetEnv = parseEnvFile(EXAMPLE_FILE, root);
-      const prodEnv = { ...parseEnvFile(PROD_EXAMPLE_FILE, root), NEXT_PUBLIC_STELLAR_NETWORK: 'testnet' };
+      const prodEnv = {
+        ...parseEnvFile(PROD_EXAMPLE_FILE, root),
+        NEXT_PUBLIC_STELLAR_NETWORK: 'testnet',
+      };
 
       const report = detectConfigurationDrift(testnetEnv, prodEnv);
 
@@ -107,7 +108,10 @@ describe('Configuration Drift Detection', () => {
 
     it('should fail if NEXT_PUBLIC_STELLAR_NETWORK is set to mainnet (must be "public" per runbook)', () => {
       const testnetEnv = parseEnvFile(EXAMPLE_FILE, root);
-      const prodEnv = { ...parseEnvFile(PROD_EXAMPLE_FILE, root), NEXT_PUBLIC_STELLAR_NETWORK: 'mainnet' };
+      const prodEnv = {
+        ...parseEnvFile(PROD_EXAMPLE_FILE, root),
+        NEXT_PUBLIC_STELLAR_NETWORK: 'mainnet',
+      };
 
       const report = detectConfigurationDrift(testnetEnv, prodEnv);
 
@@ -222,21 +226,6 @@ describe('Configuration Drift Detection', () => {
       const err = report.errors.find((e) => e.key === 'NEXT_PUBLIC_TESTNET_XLM_TOKEN_ID');
       expect(err).toBeDefined();
       expect(err?.message).toMatch(/Expected invariant value 'native-xlm'/);
-    });
-
-    it('should fail if NEXT_PUBLIC_NFT_METADATA_METHOD is modified from token_uri', () => {
-      const testnetEnv = parseEnvFile(EXAMPLE_FILE, root);
-      const prodEnv = {
-        ...parseEnvFile(PROD_EXAMPLE_FILE, root),
-        NEXT_PUBLIC_NFT_METADATA_METHOD: 'get_metadata',
-      };
-
-      const report = detectConfigurationDrift(testnetEnv, prodEnv);
-
-      expect(report.success).toBe(false);
-      const err = report.errors.find((e) => e.key === 'NEXT_PUBLIC_NFT_METADATA_METHOD');
-      expect(err).toBeDefined();
-      expect(err?.message).toMatch(/Expected invariant value 'token_uri'/);
     });
   });
 

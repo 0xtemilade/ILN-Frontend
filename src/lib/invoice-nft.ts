@@ -1,7 +1,17 @@
-import { scValToNative, xdr } from '@stellar/stellar-sdk';
+import {
+  Account,
+  Address,
+  BASE_FEE,
+  nativeToScVal,
+  Operation,
+  rpc,
+  scValToNative,
+  TransactionBuilder,
+  xdr,
+} from '@stellar/stellar-sdk';
 import { dedupedFetch, TTL } from '@/lib/horizonClient';
 import { getHorizonBaseUrl } from '@/lib/horizon';
-import { NFT_CONTRACT_ID, NFT_EVENT_HINTS } from '@/constants';
+import { NETWORK_PASSPHRASE, NFT_CONTRACT_ID, NFT_EVENT_HINTS, RPC_URL } from '@/constants';
 
 export interface InvoiceNftTransfer {
   txHash: string;
@@ -12,12 +22,16 @@ export interface InvoiceNftTransfer {
 }
 
 export interface InvoiceNftMetadata {
-  name?: string;
-  description?: string;
+  invoiceId: bigint;
+  amount: bigint;
+  dueDate: number;
+  discountRate: number;
+  token: string;
+  owner: string;
+  mintedAt: number;
+  name: string;
+  description: string;
   image?: string;
-  attributes?: Array<{ trait_type?: string; value?: unknown }>;
-  /** Retained for source compatibility; fetchInvoiceNftState never populates it. */
-  raw?: unknown;
 }
 
 export type InvoiceNftStatus = 'none' | 'minted' | 'burned' | 'error';
@@ -55,9 +69,87 @@ function parseEventHints(raw: string): Record<HintType, string[]> {
 }
 
 const G_ADDRESS_RE = /^G[A-Z2-7]{55}$/;
+const server = new rpc.Server(RPC_URL);
+const READ_ACCOUNT = 'GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF';
 
 function isGAddress(value: unknown): value is string {
   return typeof value === 'string' && G_ADDRESS_RE.test(value);
+}
+
+function parseAddress(value: unknown): string | undefined {
+  if (isGAddress(value)) return value;
+  if (value instanceof Address) {
+    const address = value.toString();
+    return isGAddress(address) ? address : undefined;
+  }
+  return undefined;
+}
+
+function unwrapOption(value: unknown): unknown | null {
+  if (Array.isArray(value)) return value[0] ?? null;
+  return value ?? null;
+}
+
+function parseContractMetadata(value: unknown): InvoiceNftMetadata | undefined {
+  if (!value || typeof value !== 'object') return undefined;
+  const record = value as Record<string, unknown>;
+  const invoiceId = record.invoice_id;
+  const amount = record.amount;
+  const dueDate = record.due_date;
+  const discountRate = record.discount_rate;
+  const token = record.token;
+  const owner = parseAddress(record.owner);
+  const mintedAt = record.minted_at;
+
+  if (
+    invoiceId === undefined ||
+    amount === undefined ||
+    typeof dueDate !== 'number' ||
+    typeof discountRate !== 'number' ||
+    typeof token !== 'string' ||
+    !owner ||
+    typeof mintedAt !== 'number'
+  ) {
+    return undefined;
+  }
+
+  const normalizedInvoiceId = BigInt(invoiceId as string | number | bigint);
+  return {
+    invoiceId: normalizedInvoiceId,
+    amount: BigInt(amount as string | number | bigint),
+    dueDate,
+    discountRate,
+    token,
+    owner,
+    mintedAt,
+    name: `Invoice #${normalizedInvoiceId.toString()} NFT`,
+    description: `On-chain receipt for invoice #${normalizedInvoiceId.toString()}.`,
+  };
+}
+
+async function readNftContract(
+  method: 'query_nft_owner' | 'query_nft_metadata',
+  invoiceId: bigint
+) {
+  const tx = new TransactionBuilder(new Account(READ_ACCOUNT, '0'), {
+    fee: BASE_FEE,
+    networkPassphrase: NETWORK_PASSPHRASE,
+  })
+    .addOperation(
+      Operation.invokeContractFunction({
+        contract: NFT_CONTRACT_ID,
+        function: method,
+        args: [nativeToScVal(invoiceId, { type: 'u64' })],
+      })
+    )
+    .setTimeout(30)
+    .build();
+
+  const result = await server.simulateTransaction(tx);
+  if (!rpc.Api.isSimulationSuccess(result) || !result.result?.retval) {
+    throw new Error(`Failed to query NFT ${method}.`);
+  }
+  return scValToNative(result.result.retval);
 }
 
 function safeToNumberMs(value: unknown): number | undefined {
@@ -292,22 +384,60 @@ export async function fetchInvoiceNftState(invoiceId: bigint): Promise<InvoiceNf
   try {
     const state = await dedupedFetch(
       cacheKey,
-      async () => scanTransactionsForToken(tokenId),
+      async () => {
+        const [ownerValue, metadataValue] = await Promise.all([
+          readNftContract('query_nft_owner', tokenId),
+          readNftContract('query_nft_metadata', tokenId),
+        ]);
+        const unwrappedOwner = unwrapOption(ownerValue);
+        const unwrappedMetadata = unwrapOption(metadataValue);
+        const contractHolder = unwrappedOwner === null ? undefined : parseAddress(unwrappedOwner);
+        if (unwrappedOwner !== null && !contractHolder) {
+          throw new Error('Contract returned an invalid NFT owner.');
+        }
+        const metadata = parseContractMetadata(unwrappedMetadata);
+        if (unwrappedMetadata !== null && !metadata) {
+          throw new Error('Contract returned invalid NFT metadata.');
+        }
+
+        let history: Omit<InvoiceNftState, 'metadata'>;
+        try {
+          history = await scanTransactionsForToken(tokenId);
+        } catch (error) {
+          console.warn('Invoice NFT history is unavailable; using contract state.', {
+            invoiceId: tokenId.toString(),
+            error: error instanceof Error ? error.message : String(error),
+          });
+          history = { status: 'none', tokenId, transfers: [] };
+        }
+
+        if (
+          (history.currentHolder && history.currentHolder !== contractHolder) ||
+          (metadata && metadata.owner !== contractHolder) ||
+          (!metadata && Boolean(contractHolder))
+        ) {
+          console.warn(
+            'Invoice NFT history and contract state disagree; trusting contract reads.',
+            {
+              invoiceId: tokenId.toString(),
+              historyHolder: history.currentHolder,
+              contractHolder,
+              metadataOwner: metadata?.owner,
+            }
+          );
+        }
+
+        return {
+          ...history,
+          status: metadata ? 'minted' : history.burnTxHash ? 'burned' : 'none',
+          currentHolder: contractHolder,
+          metadata,
+        } satisfies InvoiceNftState;
+      },
       TTL.EVENTS
     );
 
-    // Contract-referenced URI JSON is mutable/unverified and may contain PII;
-    // display fields therefore come only from the verified token ID and events.
-    return {
-      ...state,
-      metadata:
-        state.status === 'none'
-          ? undefined
-          : {
-              name: `Invoice #${tokenId.toString()} NFT`,
-              description: `On-chain receipt for invoice #${tokenId.toString()}.`,
-            },
-    };
+    return state;
   } catch (err) {
     return {
       status: 'error',
