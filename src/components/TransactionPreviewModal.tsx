@@ -2,13 +2,18 @@ import React, { useEffect, useRef } from 'react';
 import type { DecodedTransaction } from '@/utils/decodeTransaction';
 import {
   findTransactionPatternMismatches,
+  getTransactionArgumentSchemas,
   type ExpectedTransactionAction,
+  type TransactionArgumentSchema,
+  type TransactionPreviewContext,
 } from '@/utils/transactionPattern';
+import { formatTokenAmount } from '@/utils/formatTokenAmount';
 
 interface TransactionPreviewModalProps {
   decoded: DecodedTransaction | null;
   expectedAction?: ExpectedTransactionAction;
   rawXdr: string;
+  previewContext?: TransactionPreviewContext;
   onConfirm: () => void;
   onCancel: () => void;
 }
@@ -23,10 +28,66 @@ function truncateValue(val: string): string {
   return `${val.slice(0, 30)}...(${val.length} chars)`;
 }
 
+function formatUtcTimestamp(value: string): string {
+  const timestamp = Number(value);
+  if (!Number.isFinite(timestamp)) return value;
+
+  const date = new Date(timestamp * 1000);
+  if (Number.isNaN(date.getTime())) return value;
+  return `${date.toISOString().slice(0, 10)} UTC`;
+}
+
+function formatBps(value: string): string {
+  const basisPoints = Number(value);
+  if (!Number.isFinite(basisPoints)) return value;
+  return `${(basisPoints / 100).toFixed(2)}% (${value} bps)`;
+}
+
+function formatArgumentValue(
+  value: string,
+  schema: TransactionArgumentSchema | undefined,
+  previewContext?: TransactionPreviewContext
+): string {
+  if (!schema) return truncateValue(value);
+
+  switch (schema.kind) {
+    case 'account':
+      if (
+        previewContext?.walletAddress &&
+        value.toLowerCase() === previewContext.walletAddress.toLowerCase()
+      ) {
+        return `you (${truncateAddress(value)})`;
+      }
+      return truncateAddress(value);
+    case 'invoiceId':
+      return `#${value}`;
+    case 'tokenAmount':
+      try {
+        return formatTokenAmount(
+          BigInt(value),
+          previewContext?.invoiceToken ?? { symbol: 'USDC', decimals: 6 }
+        );
+      } catch {
+        return truncateValue(value);
+      }
+    case 'bps':
+      return formatBps(value);
+    case 'timestamp':
+      return formatUtcTimestamp(value);
+    case 'hash':
+    case 'text':
+    case 'number':
+    case 'boolean':
+    case 'other':
+      return truncateValue(value);
+  }
+}
+
 export default function TransactionPreviewModal({
   decoded,
   expectedAction,
   rawXdr,
+  previewContext,
   onConfirm,
   onCancel,
 }: TransactionPreviewModalProps) {
@@ -167,25 +228,39 @@ export default function TransactionPreviewModal({
                           <span className="text-xs font-semibold text-on-surface-variant">
                             Arguments:
                           </span>
-                          {op.args.map((arg, j) => (
-                            <div
-                              key={j}
-                              className="flex items-start gap-2 pl-2 text-xs"
-                            >
-                              <span className="text-on-surface-variant shrink-0 min-w-[40px]">
-                                {arg.name}:
-                              </span>
-                              <span className="text-on-surface-variant shrink-0 bg-surface-variant/50 px-1 rounded">
-                                {arg.type}
-                              </span>
-                              <span
-                                className="font-mono text-on-surface break-all"
-                                title={arg.value}
+                          {op.args.map((arg, j) => {
+                            const schemas = expectedAction
+                              ? getTransactionArgumentSchemas(expectedAction, op.args.length)
+                              : [];
+                            const schema = schemas[j];
+                            const displayValue = formatArgumentValue(
+                              arg.value,
+                              schema,
+                              previewContext
+                            );
+
+                            return (
+                              <div
+                                key={j}
+                                className="flex items-start gap-2 pl-2 text-xs"
                               >
-                                {truncateValue(arg.value)}
-                              </span>
-                            </div>
-                          ))}
+                                <span className="text-on-surface-variant shrink-0 min-w-[40px]">
+                                  {schema?.name ?? arg.name}:
+                                </span>
+                                <span className="text-on-surface-variant shrink-0 bg-surface-variant/50 px-1 rounded">
+                                  {arg.type}
+                                </span>
+                                <details className="min-w-0">
+                                  <summary className="cursor-pointer font-mono text-on-surface break-all">
+                                    {displayValue}
+                                  </summary>
+                                  <pre className="mt-1 whitespace-pre-wrap break-all font-mono text-[10px] text-on-surface-variant">
+                                    Raw: {arg.value}
+                                  </pre>
+                                </details>
+                              </div>
+                            );
+                          })}
                         </div>
                       )}
                     </div>

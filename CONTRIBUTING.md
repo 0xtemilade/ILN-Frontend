@@ -175,6 +175,12 @@ Read [docs/architecture.md](docs/architecture.md) first. Some questions have alr
 
 - **GraphQL**: the frontend reads data over REST, Soroban RPC, Horizon, and the indexer's REST/WebSocket endpoints. The decision to adopt, defer, or drop GraphQL is made in [#929](https://github.com/Invoice-Liquidity-Network/ILN-Frontend/issues/929) and recorded in the status section of [docs/graphql-query-guidelines.md](docs/graphql-query-guidelines.md). Read both before proposing a GraphQL client or layer.
 
+### Adding a contract call
+
+Contract-call changes must follow the [contract call checklist](docs/adding-a-contract-call.md).
+It covers the builder, explicit ScVal types, signing preview, error mapping, idempotency,
+cache invalidation, tests, and end-to-end verification.
+
 ### Data Fetching and React Query Architecture
 
 For full architectural specifications, key factories, caching defaults, and mutation patterns, consult the canonical **[Data-Fetching Architecture Guide](docs/data-fetching-architecture.md)** and **[Architecture Overview](docs/architecture.md)**.

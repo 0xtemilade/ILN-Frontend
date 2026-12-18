@@ -16,6 +16,7 @@ import {
   setProtocolPaused,
   type AdminActionItem,
   type ProtocolHealth,
+  type ReadyProposalExecutionResult,
 } from '@/utils/admin-health';
 import AdminActionHistoryPanel from '@/components/AdminActionHistoryPanel';
 import { logAdminAction } from '@/lib/auditLog';
@@ -80,6 +81,9 @@ export default function AdminHealthDashboard() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [actionMessage, setActionMessage] = useState<string | null>(null);
+  const [executeSummary, setExecuteSummary] = useState<
+    ReadyProposalExecutionResult[] | null
+  >(null);
   const [actionBusy, setActionBusy] = useState<string | null>(null);
   const [lastRefreshAt, setLastRefreshAt] = useState<number | null>(null);
   const [pendingConfirmation, setPendingConfirmation] = useState<
@@ -210,6 +214,7 @@ export default function AdminHealthDashboard() {
       timestamp: Math.floor(Date.now() / 1000),
       metadata: { proposal_count: health.readyProposals.length },
     });
+    setExecuteSummary(null);
     setPendingConfirmation({ type: 'execute' });
   };
 
@@ -227,8 +232,10 @@ export default function AdminHealthDashboard() {
 
     setActionBusy('execute');
     setActionMessage(null);
+    setExecuteSummary(null);
     try {
-      await executeReadyProposals(health.readyProposals, address, signTx);
+      const results = await executeReadyProposals(health.readyProposals, address, signTx);
+      setExecuteSummary(results);
       logAdminAction({
         action: 'governance.execute_succeeded',
         actor: address,
@@ -236,7 +243,7 @@ export default function AdminHealthDashboard() {
         timestamp: ts(),
         metadata: { proposal_count: health.readyProposals.length },
       });
-      setActionMessage('Ready governance proposals executed.');
+      setActionMessage('Ready governance proposal execution completed.');
       await loadHealth();
     } catch (actionError) {
       logAdminAction({
@@ -522,6 +529,30 @@ export default function AdminHealthDashboard() {
                   <p role="status" className="mt-4 text-sm font-medium text-on-surface">
                     {actionMessage}
                   </p>
+                ) : null}
+                {executeSummary ? (
+                  <ul
+                    aria-label="Proposal execution summary"
+                    className="mt-3 space-y-2 text-sm"
+                  >
+                    {executeSummary.map((result) => (
+                      <li
+                        key={result.proposalId}
+                        className="rounded-lg border border-outline-variant/20 px-3 py-2"
+                      >
+                        <span className="font-bold">Proposal #{result.proposalId}: </span>
+                        <span className="capitalize">{result.status}</span>
+                        {result.status !== 'executed' ? (
+                          <span className="text-on-surface-variant"> — {result.reason}</span>
+                        ) : (
+                          <span className="text-on-surface-variant">
+                            {' '}
+                            — transaction {result.txHash.slice(0, 8)}
+                          </span>
+                        )}
+                      </li>
+                    ))}
+                  </ul>
                 ) : null}
               </section>
             </>

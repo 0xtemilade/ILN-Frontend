@@ -26,10 +26,15 @@ import { TransactionErrorToast } from '@/components/transaction/TransactionError
 import { GovernanceTxError, type GovernanceTxErrorCode } from '@/lib/governance-tx';
 import { useTransactionPreview } from './useTransactionPreview';
 import type { ExpectedTransactionAction } from '@/utils/transactionPattern';
+import type { TokenConfig } from '@/utils/formatTokenAmount';
 import { NETWORK_NAME } from '@/constants';
 import { normalizeWalletNetwork } from '@/utils/network';
 
-type SignTxFn = (txXdr: string, expectedAction?: ExpectedTransactionAction) => Promise<string>;
+type SignTxFn = (
+  txXdr: string,
+  expectedAction?: ExpectedTransactionAction,
+  previewContext?: { invoiceToken?: TokenConfig }
+) => Promise<string>;
 
 type TransactionOperation<T> = (signTx: SignTxFn) => Promise<T>;
 
@@ -40,6 +45,7 @@ export interface ExecuteOptions {
   pendingMessage?: string;
   successTitle?: string;
   successMessage?: string;
+  invoiceToken?: TokenConfig;
 }
 
 /**
@@ -201,9 +207,16 @@ export function useTransaction(): UseTransactionResult {
   }, [isConnected, loading, isSigning, updateToast]);
 
   const signTxWithUi: SignTxFn = useCallback(
-    async (txXdr: string, expectedAction?: ExpectedTransactionAction) => {
+    async (
+      txXdr: string,
+      expectedAction?: ExpectedTransactionAction,
+      previewContext?: { invoiceToken?: TokenConfig }
+    ) => {
       try {
-        await requestPreview(txXdr, expectedAction);
+        await requestPreview(txXdr, expectedAction, {
+          walletAddress: address ?? undefined,
+          invoiceToken: previewContext?.invoiceToken,
+        });
       } catch (err: any) {
         const message = err?.message || String(err || 'Transaction cancelled');
         if (isWalletRejection(message)) {
@@ -225,7 +238,7 @@ export function useTransaction(): UseTransactionResult {
         setIsSigning(false);
       }
     },
-    [signTx, requestPreview]
+    [address, signTx, requestPreview]
   );
 
   const execute = useCallback(
@@ -324,7 +337,9 @@ export function useTransaction(): UseTransactionResult {
 
       try {
         const signTxForOperation: SignTxFn = async (txXdr) => {
-          const signed = await signTxWithUi(txXdr, resolvedOptions.expectedAction);
+          const signed = await signTxWithUi(txXdr, resolvedOptions.expectedAction, {
+            invoiceToken: resolvedOptions.invoiceToken,
+          });
           advanceLifecycle('signed');
           return signed;
         };

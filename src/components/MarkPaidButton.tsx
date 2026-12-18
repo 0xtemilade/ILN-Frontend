@@ -5,12 +5,14 @@ import { useToast } from '@/context/ToastContext';
 import { useTransaction } from '@/hooks/useTransaction';
 import { useFocusTrap } from '@/hooks/useFocusTrap';
 import { markPaid, type Invoice } from '@/utils/soroban';
+import type { TokenConfig } from '@/utils/formatTokenAmount';
 
 interface MarkPaidButtonProps {
   invoice: Invoice;
   walletAddress: string | null;
   onPaid?: (invoice: Invoice) => void;
   compact?: boolean;
+  invoiceToken?: TokenConfig;
 }
 
 /** Statuses from which the payer may still settle the invoice. */
@@ -26,6 +28,7 @@ export default function MarkPaidButton({
   walletAddress,
   onPaid,
   compact = false,
+  invoiceToken,
 }: MarkPaidButtonProps) {
   const [open, setOpen] = useState(false);
   const [isPaying, setIsPaying] = useState(false);
@@ -57,6 +60,7 @@ export default function MarkPaidButton({
       const tx = await markPaid(walletAddress, invoice.id, invoice.amount);
       const txHash = await execute(tx, {
         expectedAction: 'mark_paid',
+        invoiceToken,
         title: 'Mark invoice paid',
       });
 

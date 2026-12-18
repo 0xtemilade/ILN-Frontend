@@ -141,6 +141,7 @@ export default function FundConfirmModal({
       },
       {
         expectedAction: 'approve',
+        invoiceToken: selectedToken ?? selectedInvoiceToken ?? undefined,
         title: `Approving ${selectedToken?.symbol || 'token'}...`,
         pendingMessage: 'Waiting for wallet signature...',
         successTitle: `${selectedToken?.symbol || 'Token'} approved`,
@@ -196,6 +197,7 @@ export default function FundConfirmModal({
       },
       {
         expectedAction: 'fund_invoice',
+        invoiceToken: selectedToken ?? selectedInvoiceToken ?? undefined,
         title: 'Funding invoice...',
         pendingMessage: 'Waiting for wallet signature...',
         successTitle: 'Invoice funded successfully!',

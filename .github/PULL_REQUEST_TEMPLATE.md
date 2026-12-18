@@ -24,6 +24,15 @@ Closes #
 - [ ] Perf
 - [ ] Test
 
+## Contract call changes
+
+<!-- Required for any PR that adds or changes a Soroban contract call. -->
+
+- [ ] Not applicable
+- [ ] I followed the [contract call checklist](../docs/adding-a-contract-call.md)
+- [ ] Builder, explicit ScVal types, preview shape, errors, idempotency, cache invalidation,
+      tests, and E2E verification were reviewed
+
 ## Detailed Changes & Rationale
 
 <!-- Describe the specific changes made and why. For multi-part or non-trivial PRs, break down changes by feature, component, or task. -->
