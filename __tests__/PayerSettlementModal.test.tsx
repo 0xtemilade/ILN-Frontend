@@ -54,6 +54,34 @@ describe('PayerSettlementModal', () => {
     vi.clearAllMocks();
   });
 
+  it('exposes dialog semantics, pressed payment options, and closes on Escape', () => {
+    render(
+      <PayerSettlementModal
+        invoice={mockInvoice}
+        token={mockToken}
+        isOpen={true}
+        onClose={mockOnClose}
+        onConfirm={mockOnConfirm}
+        submitting={false}
+      />
+    );
+
+    const dialog = screen.getByRole('dialog', { name: /settle invoice #123/i });
+    expect(dialog).toHaveAttribute('aria-modal', 'true');
+    expect(screen.getByRole('button', { name: /close settlement modal/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /full amount/i })).toHaveAttribute(
+      'aria-pressed',
+      'true'
+    );
+    expect(screen.getByRole('button', { name: /partial/i })).toHaveAttribute(
+      'aria-pressed',
+      'false'
+    );
+
+    fireEvent.keyDown(dialog, { key: 'Escape' });
+    expect(mockOnClose).toHaveBeenCalledTimes(1);
+  });
+
   it('renders correct invoice information', () => {
     render(
       <PayerSettlementModal

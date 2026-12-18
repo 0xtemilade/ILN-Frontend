@@ -1,4 +1,9 @@
 import { expect, test, type Locator, type Page, type TestInfo } from '@playwright/test';
+import {
+  FIXTURE_PAYER,
+  FIXTURE_WALLET,
+  installSorobanRpcFixture,
+} from './support/soroban-rpc-fixture';
 
 async function waitForHydration(page: Page) {
   await page.waitForFunction(
@@ -149,6 +154,84 @@ async function expectWalletModalTouchTargets(dialog: Locator) {
   expect(violations).toEqual([]);
 }
 
+function futureDateInput(daysFromNow: number): string {
+  const date = new Date();
+  date.setDate(date.getDate() + daysFromNow);
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+}
+
+async function seedWalletConnectSession(page: Page, address: string) {
+  await page.addInitScript((addr: string) => {
+    localStorage.setItem('iln_wallet_provider', 'walletconnect');
+    localStorage.setItem(
+      'iln_walletconnect_session',
+      JSON.stringify({ topic: 'e2e-mobile-wallet', address: addr, network: 'TESTNET' })
+    );
+  }, address);
+}
+
+async function installFreighterNetworkBridge(page: Page, address: string) {
+  await page.addInitScript((addr: string) => {
+    const bridgeWindow = window as unknown as { __freighterSignRequests?: number };
+    bridgeWindow.__freighterSignRequests = 0;
+
+    const handleRequest = (event: MessageEvent) => {
+      const payload = event.data;
+      if (!payload || payload.source !== 'FREIGHTER_EXTERNAL_MSG_REQUEST') return;
+
+      const response: Record<string, unknown> = {
+        source: 'FREIGHTER_EXTERNAL_MSG_RESPONSE',
+        messagedId: payload.messageId,
+      };
+
+      switch (payload.type) {
+        case 'REQUEST_CONNECTION_STATUS':
+          Object.assign(response, { isConnected: true });
+          break;
+        case 'REQUEST_ALLOWED_STATUS':
+          Object.assign(response, { isAllowed: true });
+          break;
+        case 'REQUEST_PUBLIC_KEY':
+          Object.assign(response, { publicKey: addr });
+          break;
+        case 'REQUEST_NETWORK':
+          Object.assign(response, {
+            network: 'TESTNET',
+            networkPassphrase: 'Test SDF Network ; September 2015',
+          });
+          break;
+        case 'REQUEST_NETWORK_DETAILS':
+          Object.assign(response, {
+            networkDetails: {
+              network: 'TESTNET',
+              networkName: 'Testnet',
+              networkUrl: 'https://soroban-testnet.stellar.org',
+              networkPassphrase: 'Test SDF Network ; September 2015',
+            },
+          });
+          break;
+        case 'SUBMIT_TRANSACTION':
+          bridgeWindow.__freighterSignRequests = (bridgeWindow.__freighterSignRequests ?? 0) + 1;
+          Object.assign(response, {
+            signedTransaction: payload.transactionXdr ?? 'AAAA',
+            signerAddress: addr,
+          });
+          break;
+        default:
+          return;
+      }
+
+      window.postMessage(response, window.location.origin);
+    };
+
+    window.freighter = true;
+    window.addEventListener('message', handleRequest);
+  }, address);
+}
+
 test.describe('mobile responsive layout', () => {
   test.slow(); // Increases timeout for all tests in this describe
   test('navigation menu collapses and expands', async ({ page }, testInfo) => {
@@ -261,6 +344,220 @@ test.describe('mobile responsive layout', () => {
       await expectWalletModalTouchTargets(dialog);
       await expectNoHorizontalOverflow(page);
       await screenshotPage(page, testInfo, 'wallet-modal-qr');
+    });
+  });
+
+  test.describe('mobile wallet and transaction journeys (#1340)', () => {
+    test.slow();
+
+    test('reconnect: persisted session restores, disconnect clears, and reconnect needs explicit pairing', async ({
+      page,
+    }) => {
+      const openMobileMenu = async () => {
+        await page
+          .getByLabel(/navigation menu/i)
+          .first()
+          .click({ force: true });
+        await expect(page.locator('#mobile-navigation')).toBeVisible({ timeout: 15000 });
+      };
+      const connectedWalletButton = page.locator(
+        `#mobile-navigation button[title="${FIXTURE_WALLET}"]`
+      );
+
+      await page.goto('/', { waitUntil: 'domcontentloaded' });
+      await waitForHydration(page);
+      await dismissMainnetBanner(page);
+
+      // Persist a WalletConnect session, then reload to exercise reconnect.
+      await page.evaluate((address) => {
+        localStorage.setItem('iln_wallet_provider', 'walletconnect');
+        localStorage.setItem(
+          'iln_walletconnect_session',
+          JSON.stringify({ topic: 'e2e-mobile-reconnect', address, network: 'TESTNET' })
+        );
+      }, FIXTURE_WALLET);
+      await page.reload({ waitUntil: 'domcontentloaded' });
+      await waitForHydration(page);
+      await dismissMainnetBanner(page);
+
+      await expect
+        .poll(() => page.evaluate(() => localStorage.getItem('iln_wallet_address')))
+        .toBe(FIXTURE_WALLET);
+      await openMobileMenu();
+      await expect(connectedWalletButton).toBeVisible({ timeout: 10000 });
+
+      // Repeated reconnect after another reload must remain stable.
+      await page.reload({ waitUntil: 'domcontentloaded' });
+      await waitForHydration(page);
+      await dismissMainnetBanner(page);
+      await expect
+        .poll(() => page.evaluate(() => localStorage.getItem('iln_wallet_address')))
+        .toBe(FIXTURE_WALLET);
+      await openMobileMenu();
+      await expect(connectedWalletButton).toBeVisible({ timeout: 10000 });
+
+      // Disconnect clears the persisted session and provider choice.
+      await connectedWalletButton.click();
+      await page.getByRole('button', { name: /^disconnect$/i }).click();
+      await expect
+        .poll(() => page.evaluate(() => localStorage.getItem('iln_wallet_address')))
+        .toBeNull();
+      expect(await page.evaluate(() => localStorage.getItem('iln_walletconnect_session'))).toBeNull();
+      expect(await page.evaluate(() => localStorage.getItem('iln_wallet_provider'))).toBeNull();
+
+      // Reload must not restore the previous session.
+      await page.reload({ waitUntil: 'domcontentloaded' });
+      await waitForHydration(page);
+      await dismissMainnetBanner(page);
+      await openMobileMenu();
+      const connectButton = page
+        .locator('#mobile-navigation')
+        .getByRole('button', { name: /connect wallet/i });
+      await expect(connectButton).toBeVisible({ timeout: 10000 });
+      expect(await page.evaluate(() => localStorage.getItem('iln_wallet_address'))).toBeNull();
+
+      // Explicit reconnect requires choosing a provider; WalletConnect shows pairing QR.
+      await connectButton.click();
+      const dialog = page.getByRole('dialog', { name: /select a wallet/i });
+      await expect(dialog).toBeVisible({ timeout: 10000 });
+      await dialog.getByRole('button', { name: /walletconnect/i }).click();
+      await expect(dialog.getByText(/scan with a walletconnect wallet/i)).toBeVisible();
+      const qr = dialog.locator('svg');
+      await expect(qr).toBeVisible();
+      const qrBox = await qr.boundingBox();
+      expect(qrBox?.width ?? 0).toBeGreaterThanOrEqual(120);
+    });
+
+    test('signing: preview gates signing and mobile confirm uses the WalletConnect signer', async ({
+      page,
+    }) => {
+      let sendCount = 0;
+      let sentXdr = '';
+
+      await installSorobanRpcFixture(page, {
+        walletAddress: FIXTURE_WALLET,
+        onSendTransaction: (transactionXdr) => {
+          sendCount += 1;
+          sentXdr = transactionXdr;
+        },
+      });
+      await seedWalletConnectSession(page, FIXTURE_WALLET);
+      await installFreighterNetworkBridge(page, FIXTURE_WALLET);
+
+      await page.goto('/freelancer', { waitUntil: 'domcontentloaded' });
+      await waitForHydration(page);
+      await dismissMainnetBanner(page);
+
+      const payerInput = page.locator('#field-payer');
+      await expect(payerInput).toBeVisible({ timeout: 15000 });
+      await payerInput.fill(FIXTURE_PAYER);
+      await page.locator('#field-amount').fill('25');
+      await page.locator('#field-due-date').fill(futureDateInput(30));
+      await page.locator('#field-discount').fill('3');
+
+      const submitButton = page.locator('#submit-invoice-btn');
+      await expect(submitButton).toBeEnabled();
+      await submitButton.click();
+
+      const preview = page.getByRole('dialog', { name: 'Transaction Preview' });
+      await expect(preview).toBeVisible({ timeout: 15000 });
+      await expect(preview.getByRole('button', { name: /sign transaction/i })).toBeVisible();
+
+      // Interrupted first attempt: Escape closes the preview, keeps form input,
+      // and must not sign or broadcast anything.
+      await page.keyboard.press('Escape');
+      await expect(preview).toBeHidden({ timeout: 10000 });
+      await expect(payerInput).toHaveValue(FIXTURE_PAYER);
+      await expect(submitButton).toBeEnabled({ timeout: 10000 });
+      expect(sendCount).toBe(0);
+
+      // Confirmed second attempt: signs through WalletConnect and broadcasts.
+      await submitButton.click();
+      await expect(preview).toBeVisible({ timeout: 15000 });
+      const signButton = preview.getByRole('button', { name: /sign transaction/i });
+      await signButton.focus();
+      await page.keyboard.press('Enter');
+      await expect(preview).toBeHidden({ timeout: 10000 });
+      await expect.poll(() => sendCount, { timeout: 20000 }).toBeGreaterThan(0);
+      expect(sentXdr.length).toBeGreaterThan(20);
+
+      // The WalletConnect path must not fall through to Freighter signing.
+      const freighterSignRequests = await page.evaluate(
+        () =>
+          (window as unknown as { __freighterSignRequests?: number }).__freighterSignRequests ?? 0
+      );
+      expect(freighterSignRequests).toBe(0);
+      await expectNoHorizontalOverflow(page);
+    });
+
+    test('timeout: mobile reload preserves the pending hash and avoids blind resubmit', async ({
+      page,
+    }) => {
+      const pendingKey = 'iln_pending_transactions_v1';
+      const timedOutHash =
+        'a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f90';
+      let sendTxCount = 0;
+
+      await page.route('**/*soroban*', async (route) => {
+        const postData = route.request().postData() ?? '';
+        if (postData.includes('"sendTransaction"')) {
+          sendTxCount += 1;
+        }
+        if (postData.includes('"getTransaction"')) {
+          await route.fulfill({
+            status: 200,
+            contentType: 'application/json',
+            body: JSON.stringify({
+              jsonrpc: '2.0',
+              id: 1,
+              result: { status: 'NOT_FOUND' },
+            }),
+          });
+          return;
+        }
+        await route.continue();
+      });
+
+      await page.addInitScript(
+        ({ key, hash }) => {
+          localStorage.setItem(
+            key,
+            JSON.stringify([
+              {
+                hash,
+                label: 'fund_invoice:42',
+                operationKey: 'fund_invoice:42',
+                createdAt: Date.now() - 60_000,
+                status: 'confirming',
+              },
+            ])
+          );
+        },
+        { key: pendingKey, hash: timedOutHash }
+      );
+
+      await page.goto('/dashboard', { waitUntil: 'domcontentloaded' });
+      await waitForHydration(page);
+      await page.reload({ waitUntil: 'domcontentloaded' });
+      await waitForHydration(page);
+
+      const stored = await page.evaluate((key) => {
+        const raw = window.localStorage.getItem(key);
+        return raw ? JSON.parse(raw) : [];
+      }, pendingKey);
+
+      expect(stored).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ hash: timedOutHash, label: 'fund_invoice:42' }),
+        ])
+      );
+      expect(sendTxCount).toBe(0);
+      await expect(
+        page.getByRole('button', {
+          name: /retry transaction|resubmit transaction|try submitting again/i,
+        })
+      ).toHaveCount(0);
+      await expect(page.locator('main')).toBeVisible();
     });
   });
 

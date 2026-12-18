@@ -29,7 +29,7 @@ export function Field({
       </div>
       {children}
       {error ? (
-        <p id={errorId} className="mt-2 text-xs font-bold text-error">
+        <p id={errorId} role="alert" className="mt-2 text-xs font-bold text-error">
           {error}
         </p>
       ) : null}

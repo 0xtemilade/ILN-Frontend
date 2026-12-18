@@ -190,7 +190,12 @@ export default function InvoiceDetailPage({ params }: { params: Promise<{ id: st
             <div className="flex items-start justify-between gap-4 border-b border-outline-variant/10 pb-4">
               <div>
                 <p className="text-sm text-on-surface-variant">Current status</p>
-                <div className="mt-2">
+                <div
+                  className="mt-2"
+                  role="status"
+                  aria-live="polite"
+                  aria-label={`Invoice status: ${invoice.status}`}
+                >
                   <InvoiceStatusBadge status={invoice.status} />
                 </div>
               </div>

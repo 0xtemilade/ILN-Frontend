@@ -1,8 +1,16 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { useLPSettings } from '../useLPSettings';
+import { notificationPreferencesStorageKey } from '@/utils/notificationHelpers';
 
 const SETTINGS_KEY = 'iln-lp-settings';
+
+const DEFAULT_PREFERENCES = {
+  categories: { invoice: true, lp: true, governance: true, reputation: true, admin: true },
+  inAppEnabled: true,
+  emailEnabled: false,
+  email: '',
+};
 
 const walletState = { address: null as string | null };
 vi.mock('@/context/WalletContext', () => ({
@@ -34,50 +42,71 @@ describe('useLPSettings', () => {
     const { result } = renderHook(() => useLPSettings());
     expect(result.current.isLoaded).toBe(true);
     expect(result.current.settings.minReputation).toBe(0);
-    expect(result.current.settings.notificationPreferences).toEqual({
-      categories: { invoice: true, lp: true, governance: true, reputation: true, admin: true },
-      inAppEnabled: true,
-      emailEnabled: false,
-      email: '',
-    });
+    expect(result.current.settings.notificationPreferences).toEqual(DEFAULT_PREFERENCES);
   });
 
-  it('merges a partial stored settings object over the defaults', () => {
+  it('loads minReputation but discards legacy unscoped notification preferences', () => {
     localStorage.setItem(
       SETTINGS_KEY,
       JSON.stringify({
         minReputation: 40,
-        notificationPreferences: { emailEnabled: true, categories: { lp: false } },
+        notificationPreferences: {
+          emailEnabled: true,
+          email: 'previous-wallet@example.com',
+          categories: { lp: false },
+        },
       })
     );
 
     const { result } = renderHook(() => useLPSettings());
     expect(result.current.settings.minReputation).toBe(40);
-    expect(result.current.settings.notificationPreferences.emailEnabled).toBe(true);
-    expect(result.current.settings.notificationPreferences.categories).toEqual({
-      invoice: true,
-      lp: false,
-      governance: true,
-      reputation: true,
-    });
+    expect(result.current.settings.notificationPreferences).toEqual(DEFAULT_PREFERENCES);
+    expect(JSON.parse(localStorage.getItem(SETTINGS_KEY)!)).toEqual({ minReputation: 40 });
   });
 
   it('falls back to defaults when the stored value is corrupt JSON', () => {
     localStorage.setItem(SETTINGS_KEY, '{not-json');
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
     const { result } = renderHook(() => useLPSettings());
     expect(result.current.isLoaded).toBe(true);
     expect(result.current.settings.minReputation).toBe(0);
+    expect(result.current.settings.notificationPreferences).toEqual(DEFAULT_PREFERENCES);
+    consoleError.mockRestore();
   });
 
-  it('updateSettings merges and persists the new settings', () => {
+  it('updateSettings merges and persists the new settings without notification preferences', () => {
     const { result } = renderHook(() => useLPSettings());
 
     act(() => result.current.updateSettings({ minReputation: 75 }));
     expect(result.current.settings.minReputation).toBe(75);
-    expect(JSON.parse(localStorage.getItem(SETTINGS_KEY)!).minReputation).toBe(75);
+    expect(JSON.parse(localStorage.getItem(SETTINGS_KEY)!)).toEqual({ minReputation: 75 });
   });
 
-  it('updateNotificationPreferences merges categories and persists locally', () => {
+  it('does not persist or expose notification preferences without a connected wallet', () => {
+    localStorage.setItem(
+      notificationPreferencesStorageKey('GOTHERWALLET'),
+      JSON.stringify({ inAppEnabled: false, email: 'other@example.com' })
+    );
+    const { result } = renderHook(() => useLPSettings());
+
+    act(() =>
+      result.current.updateNotificationPreferences({
+        inAppEnabled: false,
+        emailEnabled: true,
+        email: 'anonymous@example.com',
+      })
+    );
+
+    expect(result.current.settings.notificationPreferences).toEqual(DEFAULT_PREFERENCES);
+    expect(localStorage.getItem(SETTINGS_KEY)).toBeNull();
+    expect(localStorage.getItem(notificationPreferencesStorageKey('GOTHERWALLET'))).toContain(
+      'other@example.com'
+    );
+    expect(fromMock).not.toHaveBeenCalled();
+  });
+
+  it('persists notification preferences under the connected wallet key', () => {
+    walletState.address = 'GWALLET_A';
     const { result } = renderHook(() => useLPSettings());
 
     act(() =>
@@ -93,9 +122,79 @@ describe('useLPSettings', () => {
       lp: true,
       governance: false,
       reputation: true,
+      admin: true,
     });
-    const stored = JSON.parse(localStorage.getItem(SETTINGS_KEY)!);
-    expect(stored.notificationPreferences.categories.governance).toBe(false);
+    const stored = JSON.parse(
+      localStorage.getItem(notificationPreferencesStorageKey('GWALLET_A'))!
+    );
+    expect(stored.categories.governance).toBe(false);
+    expect(stored.inAppEnabled).toBe(false);
+    expect(JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? '{}')).not.toHaveProperty(
+      'notificationPreferences'
+    );
+  });
+
+  it('keeps preferences isolated when the connected wallet changes', () => {
+    walletState.address = 'GWALLET_A';
+    const { result, rerender } = renderHook(() => useLPSettings());
+
+    act(() =>
+      result.current.updateNotificationPreferences({
+        inAppEnabled: false,
+        categories: { governance: false },
+        emailEnabled: true,
+        email: 'a@example.com',
+      })
+    );
+
+    walletState.address = 'GWALLET_B';
+    rerender();
+    expect(result.current.settings.notificationPreferences).toEqual(DEFAULT_PREFERENCES);
+
+    act(() =>
+      result.current.updateNotificationPreferences({
+        emailEnabled: true,
+        email: 'b@example.com',
+        categories: { lp: false },
+      })
+    );
+    expect(
+      JSON.parse(localStorage.getItem(notificationPreferencesStorageKey('GWALLET_B'))!)
+    ).toMatchObject({ email: 'b@example.com', categories: { lp: false } });
+
+    walletState.address = 'GWALLET_A';
+    rerender();
+    expect(result.current.settings.notificationPreferences).toEqual({
+      categories: { invoice: true, lp: true, governance: false, reputation: true, admin: true },
+      inAppEnabled: false,
+      emailEnabled: true,
+      email: 'a@example.com',
+    });
+  });
+
+  it('clears active preferences on disconnect without modifying stored wallet data', () => {
+    walletState.address = 'GWALLET_A';
+    const { result, rerender } = renderHook(() => useLPSettings());
+    act(() => result.current.updateNotificationPreferences({ inAppEnabled: false }));
+
+    walletState.address = null;
+    rerender();
+    expect(result.current.settings.notificationPreferences).toEqual(DEFAULT_PREFERENCES);
+
+    act(() => result.current.updateNotificationPreferences({ email: 'leak@example.com' }));
+    expect(localStorage.getItem(notificationPreferencesStorageKey('GWALLET_A'))).not.toContain(
+      'leak@example.com'
+    );
+  });
+
+  it('falls back to wallet defaults when that wallet has corrupt stored preferences', () => {
+    walletState.address = 'GCORRUPT';
+    localStorage.setItem(notificationPreferencesStorageKey('GCORRUPT'), '{not-json');
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+    const { result } = renderHook(() => useLPSettings());
+    expect(result.current.settings.notificationPreferences).toEqual(DEFAULT_PREFERENCES);
+    consoleError.mockRestore();
   });
 
   it('syncs an enabled email preference to Supabase when a wallet is connected', async () => {

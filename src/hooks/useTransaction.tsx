@@ -524,13 +524,22 @@ export function useTransaction(): UseTransactionResult {
   const signingModal = useMemo(() => {
     if (!isSigning) return null;
     return (
-      <div className="fixed inset-0 z-[999] flex items-center justify-center bg-black/50 p-4">
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="wallet-signing-title"
+        className="fixed inset-0 z-[999] flex items-center justify-center bg-black/50 p-4"
+      >
         <div className="w-full max-w-md rounded-[32px] border border-surface-variant bg-surface-container-lowest p-8 text-center shadow-2xl">
           <div className="mx-auto mb-6 flex h-16 w-16 items-center justify-center rounded-full bg-primary/10 text-primary">
-            <span className="material-symbols-outlined animate-spin text-3xl">sync</span>
+            <span className="material-symbols-outlined animate-spin text-3xl" aria-hidden="true">
+              sync
+            </span>
           </div>
-          <h2 className="text-xl font-bold">Waiting for wallet signature...</h2>
-          <p className="mt-3 text-sm text-on-surface-variant">
+          <h2 id="wallet-signing-title" className="text-xl font-bold">
+            Waiting for wallet signature...
+          </h2>
+          <p role="status" aria-live="polite" className="mt-3 text-sm text-on-surface-variant">
             Please approve the transaction in your wallet to continue.
           </p>
         </div>

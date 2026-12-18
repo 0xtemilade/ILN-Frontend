@@ -40,7 +40,10 @@ test.describe('Offline experience', () => {
       await expect(onlineHeading).toBeVisible({ timeout: 10000 });
     });
 
-    test('displays available offline features list', async ({ page, context }) => {
+    test('displays available offline features list with stale-data caveats', async ({
+      page,
+      context,
+    }) => {
       await page.goto('/offline', { waitUntil: 'domcontentloaded' });
       await context.setOffline(true);
 
@@ -51,6 +54,41 @@ test.describe('Offline experience', () => {
       await expect(page.getByRole('listitem').filter({ hasText: /LP portfolio/i })).toBeVisible();
       await expect(
         page.getByRole('listitem').filter({ hasText: /earnings history/i })
+      ).toBeVisible();
+    });
+
+    test('warns that cached financial state is not live or confirmed', async ({
+      page,
+      context,
+    }) => {
+      await page.goto('/offline', { waitUntil: 'domcontentloaded' });
+      await context.setOffline(true);
+
+      const warning = page.getByTestId('offline-financial-data-warning');
+      await expect(warning).toBeVisible();
+      await expect(warning).toContainText(/not live or confirmed/i);
+      await expect(warning).toContainText(/may be out of date/i);
+      await expect(page.getByText(/last saved snapshots only/i)).toBeVisible();
+    });
+
+    test('asks users to reload live state when the connection is restored', async ({
+      page,
+      context,
+    }) => {
+      await page.goto('/offline', { waitUntil: 'domcontentloaded' });
+      await context.setOffline(true);
+      await expect(page.getByRole('heading', { name: "You're Offline" })).toBeVisible();
+
+      await context.setOffline(false);
+      const onlineHeading = page.getByRole('heading', { name: 'Connection Restored' });
+      try {
+        await expect(onlineHeading).toBeVisible({ timeout: 10000 });
+      } catch {
+        await page.reload({ waitUntil: 'domcontentloaded' });
+        await expect(onlineHeading).toBeVisible({ timeout: 10000 });
+      }
+      await expect(
+        page.getByText(/reload live balances and invoice states before you act on anything cached/i)
       ).toBeVisible();
     });
 

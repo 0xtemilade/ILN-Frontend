@@ -972,9 +972,14 @@ export const WalletProvider: React.FC<WalletProviderProps> = ({
       assertNoCrossTabChange();
       assertGenerationUnchanged();
 
-      const signed = await signTransaction(txXdr, {
-        networkPassphrase: NETWORK_PASSPHRASE,
-      });
+      const signed =
+        selectedProvider === 'walletconnect'
+          ? await signTransactionWithWalletConnect(txXdr, {
+              networkPassphrase: NETWORK_PASSPHRASE,
+            })
+          : await signTransaction(txXdr, {
+              networkPassphrase: NETWORK_PASSPHRASE,
+            });
 
       assertNoCrossTabChange();
       assertGenerationUnchanged();

@@ -169,10 +169,12 @@ function FilterTabs({
   counts: Record<ProposalFilter, number>;
 }) {
   return (
-    <div className="flex flex-wrap gap-2">
+    <div role="group" aria-label="Filter proposals by status" className="flex flex-wrap gap-2">
       {FILTERS.map((f) => (
         <button
           key={f}
+          type="button"
+          aria-pressed={active === f}
           onClick={() => onChange(f)}
           className={`px-4 py-1.5 rounded-full text-sm font-medium transition-colors border ${
             active === f

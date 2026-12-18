@@ -9,6 +9,7 @@ This project targets **WCAG 2.1 Level AA** for the ILN Frontend application.
 ### Automated verification
 
 - Unit and component tests for accessibility behaviors are present under `__tests__/accessibility/`.
+- A Playwright accessibility gate in `e2e/core-journeys.spec.ts` covers keyboard and screen-reader completion of funding, settlement, submission, and governance flows; see `docs/financial-flows-accessibility-gate.md`.
 - `dark-mode-tokens.test.ts` verifies dark-mode color tokens and contrast token selection for status indicators.
 - Linting and CI workflows run on pull requests.
 

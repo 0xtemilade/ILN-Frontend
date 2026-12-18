@@ -507,7 +507,7 @@ export default function NewGovernanceProposalPage() {
             <option value="RemoveToken">Remove Accepted Token</option>
           </Select>
           {formErrors.formType && (
-            <p id="formType-error" className="text-red-500 text-sm mt-1">
+            <p id="formType-error" role="alert" className="text-red-500 text-sm mt-1">
               {formErrors.formType}
             </p>
           )}
@@ -528,7 +528,7 @@ export default function NewGovernanceProposalPage() {
             required
           />
           {formErrors.title && (
-            <p id="title-error" className="text-red-500 text-sm mt-1">
+            <p id="title-error" role="alert" className="text-red-500 text-sm mt-1">
               {formErrors.title}
             </p>
           )}
@@ -549,7 +549,7 @@ export default function NewGovernanceProposalPage() {
             required
           />
           {formErrors.description && (
-            <p id="description-error" className="text-red-500 text-sm mt-1">
+            <p id="description-error" role="alert" className="text-red-500 text-sm mt-1">
               {formErrors.description}
             </p>
           )}
@@ -578,7 +578,7 @@ export default function NewGovernanceProposalPage() {
               required
             />
             {formErrors.newValueBps && (
-              <p id="newValueBps-error" className="text-red-500 text-sm mt-1">
+              <p id="newValueBps-error" role="alert" className="text-red-500 text-sm mt-1">
                 {formErrors.newValueBps}
               </p>
             )}
@@ -610,7 +610,7 @@ export default function NewGovernanceProposalPage() {
               </p>
             )}
             {formErrors.tokenAddress && (
-              <p id="tokenAddress-error" className="text-red-500 text-sm mt-1">
+              <p id="tokenAddress-error" role="alert" className="text-red-500 text-sm mt-1">
                 {formErrors.tokenAddress}
               </p>
             )}
@@ -640,7 +640,7 @@ export default function NewGovernanceProposalPage() {
               ))}
             </Select>
             {formErrors.removeTokenAddress && (
-              <p id="removeTokenAddress-error" className="text-red-500 text-sm mt-1">
+              <p id="removeTokenAddress-error" role="alert" className="text-red-500 text-sm mt-1">
                 {formErrors.removeTokenAddress}
               </p>
             )}

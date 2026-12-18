@@ -6,6 +6,15 @@ import type {
 
 export const MAX_NOTIFICATIONS = 50;
 
+/**
+ * Notification preferences are scoped per connected wallet so one wallet's
+ * categories, in-app toggle, or email address never leak into another wallet
+ * or an unauthenticated session.
+ */
+export function notificationPreferencesStorageKey(walletAddress: string): string {
+  return `iln-notification-preferences:${walletAddress.trim()}`;
+}
+
 /** Every category the notification feed understands, in display order. */
 export const NOTIFICATION_CATEGORIES: readonly NotificationCategory[] = [
   'invoice',

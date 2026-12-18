@@ -85,7 +85,7 @@ describe('OfflinePage', () => {
     });
     render(<OfflinePage />);
     await waitFor(() => {
-      expect(screen.getByText(/status/i)).toBeInTheDocument();
+      expect(screen.getByRole('status')).toHaveTextContent(/offline/i);
     });
   });
 
@@ -129,6 +129,47 @@ describe('OfflinePage', () => {
     await waitFor(() => {
       expect(screen.getByRole('heading', { name: /you're offline/i })).toBeInTheDocument();
     });
+  });
+
+  it('states cached balances and invoice statuses are not live or confirmed while offline', async () => {
+    Object.defineProperty(navigator, 'onLine', {
+      configurable: true,
+      value: false,
+    });
+    render(<OfflinePage />);
+
+    const warning = await screen.findByTestId('offline-financial-data-warning');
+    expect(warning).toHaveTextContent(/not live or confirmed/i);
+    expect(warning).toHaveTextContent(/may be out of date/i);
+    expect(
+      screen.getByText(/last saved snapshots only\. these are not live or confirmed\./i)
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/you can still view cached invoices and your portfolio/i)).toBeNull();
+  });
+
+  it('marks the connection status as a polite live region', async () => {
+    Object.defineProperty(navigator, 'onLine', {
+      configurable: true,
+      value: false,
+    });
+    render(<OfflinePage />);
+
+    const status = await screen.findByRole('status');
+    expect(status).toHaveAttribute('aria-live', 'polite');
+    expect(status).toHaveTextContent(/offline/i);
+  });
+
+  it('asks users to reload live state after connection is restored', async () => {
+    Object.defineProperty(navigator, 'onLine', {
+      configurable: true,
+      value: true,
+    });
+    render(<OfflinePage />);
+
+    expect(
+      await screen.findByText(/reload live balances and invoice states before you act on anything cached/i)
+    ).toBeInTheDocument();
+    expect(screen.queryByTestId('offline-financial-data-warning')).toBeNull();
   });
 
   it('cleans up event listeners on unmount', () => {

@@ -54,6 +54,22 @@ describe('MarkPaidButton (#12)', () => {
     expect(container).toBeEmptyDOMElement();
   });
 
+  it('exposes an accessible confirmation dialog with focus trap and Escape to cancel', () => {
+    render(<MarkPaidButton invoice={invoice()} walletAddress={PAYER} />);
+
+    const trigger = screen.getByRole('button', { name: /mark paid/i });
+    trigger.focus();
+    fireEvent.click(trigger);
+
+    const dialog = screen.getByRole('dialog', { name: /mark invoice as paid/i });
+    expect(dialog).toHaveAttribute('aria-modal', 'true');
+    expect(dialog).toContainElement(document.activeElement as HTMLElement);
+
+    fireEvent.keyDown(dialog, { key: 'Escape' });
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(trigger).toHaveFocus();
+  });
+
   it('lets the payer settle a funded invoice', async () => {
     markPaid.mockResolvedValue({ tx: 'built' });
     execute.mockResolvedValue('txhash');
