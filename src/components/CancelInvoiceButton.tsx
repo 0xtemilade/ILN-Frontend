@@ -3,7 +3,12 @@
 import { useState } from 'react';
 import { useToast } from '@/context/ToastContext';
 import { useTransaction } from '@/hooks/useTransaction';
-import { cancelInvoice, getInvoice, type Invoice } from '@/utils/soroban';
+import {
+  cancelInvoice,
+  InvoiceStateChangedError,
+  preflightInvoiceState,
+  type Invoice,
+} from '@/utils/soroban';
 
 /**
  * Returns true only when an invoice is in the `Pending` state and has no
@@ -62,7 +67,7 @@ export default function CancelInvoiceButton({
     });
 
     try {
-      const latestInvoice = await getInvoice(invoice.id);
+      const latestInvoice = await preflightInvoiceState(invoice);
       if (
         !isInvoiceCancellable(latestInvoice) ||
         latestInvoice.freelancer.toLowerCase() !== walletAddress.toLowerCase()
@@ -91,9 +96,13 @@ export default function CancelInvoiceButton({
       });
       setOpen(false);
     } catch (error) {
+      if (error instanceof InvoiceStateChangedError) {
+        setOpen(false);
+        onCancelled?.(error.latestInvoice);
+      }
       updateToast(toastId, {
         type: 'error',
-        title: 'Cancellation failed',
+        title: error instanceof InvoiceStateChangedError ? 'Invoice changed' : 'Cancellation failed',
         message: error instanceof Error ? error.message : 'The invoice could not be cancelled.',
       });
     } finally {

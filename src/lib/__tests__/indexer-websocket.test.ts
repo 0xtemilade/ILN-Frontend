@@ -33,6 +33,7 @@ describe('connectIndexerWebSocket', () => {
   afterEach(() => {
     vi.useRealTimers();
     vi.unstubAllGlobals();
+    vi.restoreAllMocks();
   });
 
   it('connects and reports connecting -> connected on open', () => {
@@ -114,6 +115,7 @@ describe('connectIndexerWebSocket', () => {
   });
 
   it('schedules a reconnect with increasing backoff on close, up to maxReconnectAttempts', () => {
+    vi.spyOn(Math, 'random').mockReturnValue(0.5);
     const onStatusChange = vi.fn();
     connectIndexerWebSocket({
       onEvent: vi.fn(),
@@ -213,5 +215,99 @@ describe('connectIndexerWebSocket', () => {
     const handle = connectIndexerWebSocket({ onEvent: vi.fn() });
     handle.close();
     expect(handle.isConnected()).toBe(false);
+  });
+
+  it('applies exponential backoff with jitter and a cap', () => {
+    const setTimeoutSpy = vi.spyOn(globalThis, 'setTimeout');
+    vi.spyOn(Math, 'random').mockReturnValue(1);
+
+    connectIndexerWebSocket({
+      onEvent: vi.fn(),
+      maxReconnectAttempts: 3,
+      reconnectDelayMs: 1000,
+      maxReconnectDelayMs: 2500,
+    });
+
+    FakeWebSocket.instances[0].onclose?.();
+    expect(setTimeoutSpy).toHaveBeenLastCalledWith(expect.any(Function), 1250);
+    vi.advanceTimersByTime(1250);
+
+    FakeWebSocket.instances[1].onclose?.();
+    expect(setTimeoutSpy).toHaveBeenLastCalledWith(expect.any(Function), 2500);
+    vi.advanceTimersByTime(2500);
+
+    FakeWebSocket.instances[2].onclose?.();
+    expect(setTimeoutSpy).toHaveBeenLastCalledWith(expect.any(Function), 3125);
+  });
+
+  it('resumes connection on online event after giving up', () => {
+    vi.spyOn(Math, 'random').mockReturnValue(0.5);
+    const onStatusChange = vi.fn();
+    connectIndexerWebSocket({
+      onEvent: vi.fn(),
+      onStatusChange,
+      maxReconnectAttempts: 1,
+      reconnectDelayMs: 500,
+    });
+
+    FakeWebSocket.instances[0].onclose?.();
+    vi.advanceTimersByTime(500);
+    FakeWebSocket.instances[1].onclose?.();
+    expect(onStatusChange).toHaveBeenLastCalledWith('error');
+    expect(FakeWebSocket.instances).toHaveLength(2);
+
+    window.dispatchEvent(new Event('online'));
+    expect(FakeWebSocket.instances).toHaveLength(3);
+    expect(onStatusChange).toHaveBeenLastCalledWith('connecting');
+
+    FakeWebSocket.instances[2].onopen?.();
+    expect(onStatusChange).toHaveBeenLastCalledWith('connected');
+  });
+
+  it('resumes connection on visibilitychange to visible after giving up', () => {
+    vi.spyOn(Math, 'random').mockReturnValue(0.5);
+    const onStatusChange = vi.fn();
+    connectIndexerWebSocket({
+      onEvent: vi.fn(),
+      onStatusChange,
+      maxReconnectAttempts: 1,
+      reconnectDelayMs: 500,
+    });
+
+    FakeWebSocket.instances[0].onclose?.();
+    vi.advanceTimersByTime(500);
+    FakeWebSocket.instances[1].onclose?.();
+    expect(onStatusChange).toHaveBeenLastCalledWith('error');
+
+    Object.defineProperty(document, 'visibilityState', {
+      configurable: true,
+      get: () => 'hidden',
+    });
+    document.dispatchEvent(new Event('visibilitychange'));
+    expect(FakeWebSocket.instances).toHaveLength(2);
+
+    Object.defineProperty(document, 'visibilityState', {
+      configurable: true,
+      get: () => 'visible',
+    });
+    document.dispatchEvent(new Event('visibilitychange'));
+    expect(FakeWebSocket.instances).toHaveLength(3);
+    expect(onStatusChange).toHaveBeenLastCalledWith('connecting');
+  });
+
+  it('removes online and visibilitychange listeners on close()', () => {
+    const removeWindowListener = vi.spyOn(window, 'removeEventListener');
+    const removeDocumentListener = vi.spyOn(document, 'removeEventListener');
+
+    const handle = connectIndexerWebSocket({ onEvent: vi.fn(), maxReconnectAttempts: 0 });
+    FakeWebSocket.instances[0].onclose?.();
+    handle.close();
+
+    expect(removeWindowListener).toHaveBeenCalledWith('online', expect.any(Function));
+    expect(removeDocumentListener).toHaveBeenCalledWith('visibilitychange', expect.any(Function));
+
+    window.dispatchEvent(new Event('online'));
+    document.dispatchEvent(new Event('visibilitychange'));
+    expect(FakeWebSocket.instances).toHaveLength(1);
   });
 });

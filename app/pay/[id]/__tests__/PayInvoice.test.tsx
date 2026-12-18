@@ -30,7 +30,9 @@ vi.mock('@/context/ToastContext', () => ({
 
 vi.mock('@/utils/soroban', () => ({
   getInvoice: vi.fn(),
+  InvoiceStateChangedError: class InvoiceStateChangedError extends Error {},
   markPaid: vi.fn(),
+  preflightInvoiceState: vi.fn(async (inv: unknown) => inv),
   submitSignedTransaction: vi.fn(),
 }));
 

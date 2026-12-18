@@ -6,6 +6,7 @@ export interface IndexerWebSocketOptions {
   onStatusChange?: (status: 'connected' | 'disconnected' | 'error' | 'connecting') => void;
   maxReconnectAttempts?: number;
   reconnectDelayMs?: number;
+  maxReconnectDelayMs?: number;
 }
 
 export interface IndexerWebSocketHandle {
@@ -15,13 +16,17 @@ export interface IndexerWebSocketHandle {
 
 const DEFAULT_MAX_RECONNECT_ATTEMPTS = 5;
 const DEFAULT_RECONNECT_DELAY_MS = 2000;
+const DEFAULT_MAX_RECONNECT_DELAY_MS = 30000;
+const RECONNECT_JITTER_RATIO = 0.25;
 const BUFFER_MAX_SIZE = 100;
 
 export function connectIndexerWebSocket(options: IndexerWebSocketOptions): IndexerWebSocketHandle {
   const maxAttempts = options.maxReconnectAttempts ?? DEFAULT_MAX_RECONNECT_ATTEMPTS;
   const reconnectDelay = options.reconnectDelayMs ?? DEFAULT_RECONNECT_DELAY_MS;
+  const maxReconnectDelay = options.maxReconnectDelayMs ?? DEFAULT_MAX_RECONNECT_DELAY_MS;
 
   let attempt = 0;
+  let gaveUp = false;
   let closed = false;
   let ws: WebSocket | null = null;
   let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
@@ -43,17 +48,24 @@ export function connectIndexerWebSocket(options: IndexerWebSocketOptions): Index
     }
   };
 
+  const getReconnectDelay = (attemptNumber: number) => {
+    const exponentialDelay = Math.min(maxReconnectDelay, reconnectDelay * 2 ** (attemptNumber - 1));
+    const jitter = (Math.random() * 2 - 1) * RECONNECT_JITTER_RATIO * exponentialDelay;
+    return Math.max(0, Math.round(exponentialDelay + jitter));
+  };
+
   const scheduleReconnect = () => {
     if (closed) return;
     options.onStatusChange?.('disconnected');
 
     if (attempt >= maxAttempts) {
+      gaveUp = true;
       options.onStatusChange?.('error');
       return;
     }
 
     attempt += 1;
-    reconnectTimer = setTimeout(connect, reconnectDelay * attempt);
+    reconnectTimer = setTimeout(connect, getReconnectDelay(attempt));
   };
 
   const connect = () => {
@@ -63,6 +75,7 @@ export function connectIndexerWebSocket(options: IndexerWebSocketOptions): Index
       return;
     }
 
+    gaveUp = false;
     clearReconnect();
     const previousSocket = ws;
     ws = null;
@@ -123,12 +136,43 @@ export function connectIndexerWebSocket(options: IndexerWebSocketOptions): Index
     }
   };
 
+  const resumeFromError = () => {
+    if (closed || !gaveUp) return;
+    gaveUp = false;
+    attempt = 0;
+    connect();
+  };
+
+  const handleOnline = () => {
+    resumeFromError();
+  };
+
+  const handleVisibilityChange = () => {
+    if (typeof document !== 'undefined' && document.visibilityState === 'visible') {
+      resumeFromError();
+    }
+  };
+
+  if (typeof window !== 'undefined') {
+    window.addEventListener('online', handleOnline);
+  }
+  if (typeof document !== 'undefined') {
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+  }
+
   connect();
 
   return {
     close: () => {
       closed = true;
+      gaveUp = false;
       clearReconnect();
+      if (typeof window !== 'undefined') {
+        window.removeEventListener('online', handleOnline);
+      }
+      if (typeof document !== 'undefined') {
+        document.removeEventListener('visibilitychange', handleVisibilityChange);
+      }
       ws?.close();
       ws = null;
       eventBuffer = [];

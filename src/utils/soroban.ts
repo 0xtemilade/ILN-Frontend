@@ -566,6 +566,34 @@ export async function getUsdcAllowance(args: {
   return getTokenAllowance(args);
 }
 
+/** Error thrown when an invoice's on-chain status or remaining amount changed since it was viewed. */
+export class InvoiceStateChangedError extends Error {
+  readonly latestInvoice: Invoice;
+
+  constructor(latestInvoice: Invoice) {
+    super(`This invoice changed: now ${latestInvoice.status}`);
+    this.name = 'InvoiceStateChangedError';
+    this.latestInvoice = latestInvoice;
+  }
+}
+
+/**
+ * Re-reads an invoice from chain and verifies its status and remaining amount
+ * match what the user saw before building a transaction.
+ */
+export async function preflightInvoiceState(
+  expected: Pick<Invoice, 'id' | 'status' | 'amount' | 'amount_paid'>
+): Promise<Invoice> {
+  const latest = await getInvoice(expected.id);
+  const remaining = (inv: Pick<Invoice, 'amount' | 'amount_paid'>) =>
+    inv.amount - (inv.amount_paid ?? 0n);
+
+  if (latest.status !== expected.status || remaining(latest) !== remaining(expected)) {
+    throw new InvoiceStateChangedError(latest);
+  }
+  return latest;
+}
+
 /** Returns the invoice amount — used to pass the correct funding amount to fund_invoice. */
 async function getInvoiceRequiredFunding(invoiceId: bigint): Promise<bigint> {
   const invoice = await getInvoice(invoiceId);
@@ -841,12 +869,14 @@ export async function getAdminActions(limit: number = 50): Promise<AdminAction[]
 export async function fundInvoice(
   funder: string,
   invoice_id: bigint,
-  options: { requireOracleVerification?: boolean } = {}
+  options: { requireOracleVerification?: boolean; preflightedInvoice?: Invoice } = {}
 ) {
+  const requiredFunding =
+    options.preflightedInvoice?.amount ?? (await getInvoiceRequiredFunding(invoice_id));
   const params: xdr.ScVal[] = [
     Address.fromString(funder).toScVal(),
     nativeToScVal(invoice_id, { type: 'u64' }),
-    nativeToScVal(await getInvoiceRequiredFunding(invoice_id), { type: 'i128' }),
+    nativeToScVal(requiredFunding, { type: 'i128' }),
     nativeToScVal(options.requireOracleVerification ?? false),
   ];
 

@@ -72,6 +72,8 @@ vi.mock('../../utils/soroban', () => ({
   getTokenAllowance: (...args: unknown[]) => getTokenAllowance(...args),
   buildApproveTokenTransaction: (...args: unknown[]) => buildApproveTokenTransaction(...args),
   fundInvoice: (...args: unknown[]) => fundInvoice(...args),
+  InvoiceStateChangedError: class InvoiceStateChangedError extends Error {},
+  preflightInvoiceState: vi.fn(async (inv: unknown) => inv),
   submitSignedTransaction: (...args: unknown[]) => submitSignedTransaction(...args),
   getPayerScoresBatch: vi.fn().mockResolvedValue(new Map()),
 }));
@@ -203,7 +205,13 @@ describe('FundConfirmModal (via LPDashboard)', () => {
       fireEvent.click(await screen.findByRole('button', { name: 'Fund Invoice' }));
 
       await waitFor(() => expect(fundInvoice).toHaveBeenCalledTimes(1));
-      expect(fundInvoice).toHaveBeenCalledWith(expect.any(String), mockInvoice.id);
+      expect(fundInvoice).toHaveBeenCalledWith(
+        expect.any(String),
+        mockInvoice.id,
+        expect.objectContaining({
+          preflightedInvoice: expect.objectContaining({ id: mockInvoice.id }),
+        })
+      );
       expect(submitSignedTransaction).toHaveBeenCalledTimes(1);
     });
 
