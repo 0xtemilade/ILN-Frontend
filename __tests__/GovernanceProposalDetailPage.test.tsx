@@ -1,5 +1,5 @@
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
-import { vi, describe, it, beforeEach, expect } from 'vitest';
+import { act, render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { vi, describe, it, beforeEach, afterEach, expect } from 'vitest';
 import ProposalDetailPage from '../app/governance/[id]/page';
 import { useWallet } from '@/context/WalletContext';
 import { useTransaction } from '@/hooks/useTransaction';
@@ -100,7 +100,46 @@ beforeEach(() => {
   setupMocks();
 });
 
+afterEach(() => {
+  vi.useRealTimers();
+});
+
 describe('Governance proposal detail page timelock execution', () => {
+  it('does not let an older contract refresh overwrite a newer response', async () => {
+    vi.useFakeTimers();
+    let resolveOlder!: (proposal: typeof baseProposal & { status: 'Active' }) => void;
+    const olderResponse = new Promise<typeof baseProposal & { status: 'Active' }>((resolve) => {
+      resolveOlder = resolve;
+    });
+    const now = Math.floor(Date.now() / 1000);
+    mockFetchProposal
+      .mockReturnValueOnce(olderResponse)
+      .mockResolvedValueOnce({
+        ...baseProposal,
+        title: 'Fresh contract state',
+        status: 'Passed',
+        executableAfter: now + 86400,
+      });
+
+    render(<ProposalDetailPage />);
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(mockFetchProposal).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(30_000);
+    });
+    expect(screen.getByRole('heading', { name: 'Fresh contract state' })).toBeInTheDocument();
+
+    await act(async () => {
+      resolveOlder({ ...baseProposal, title: 'Stale contract state', status: 'Active' });
+      await olderResponse;
+    });
+    expect(screen.getByRole('heading', { name: 'Fresh contract state' })).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Stale contract state' })).not.toBeInTheDocument();
+  });
+
   it('shows timelock countdown for a passed proposal before expiry', async () => {
     const now = Math.floor(Date.now() / 1000);
     mockFetchProposal.mockResolvedValue({

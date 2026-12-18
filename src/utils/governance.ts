@@ -299,6 +299,7 @@ export interface Proposal {
   votesAbstain?: number;
   quorumRequired: number;
   parameterChanges?: ParameterChange[];
+  /** Session-local cache from a confirmed write; not a per-voter contract read. */
   userVote?: VoteChoice;
   vetoHistory?: VetoRecord[];
   executedTxHash?: string;
@@ -570,7 +571,8 @@ export function formatVotingPower(power: number): string {
 
 // ─── Mock voting state (per-session in-memory store) ──────────────────────────
 
-const userVotes: Map<number, VoteChoice> = new Map();
+const userVotes = new Map<string, VoteChoice>();
+const latestUserVotes = new Map<number, VoteChoice>();
 const vetoHistory: VetoRecord[] = [];
 const proposalTxHashes: Map<string, string> = new Map();
 // Confirmed creations only, keyed by proposer + payload, so a double-click
@@ -617,8 +619,14 @@ async function coalesceInFlight(
   }
 }
 
-export function getUserVote(proposalId: number): VoteChoice | undefined {
-  return userVotes.get(proposalId);
+function userVoteCacheKey(proposalId: number, voterAddress: string): string {
+  return `${proposalId}:${voterAddress.trim().toUpperCase()}`;
+}
+
+export function getUserVote(proposalId: number, voterAddress?: string): VoteChoice | undefined {
+  return voterAddress
+    ? userVotes.get(userVoteCacheKey(proposalId, voterAddress))
+    : latestUserVotes.get(proposalId);
 }
 
 export class VotingPowerError extends Error {
@@ -813,6 +821,8 @@ export class GovernanceReadError extends Error {
  */
 export interface FetchProposalsOptions {
   allowMockFallback?: boolean;
+  /** Wallet whose confirmed session-local vote should be included in `userVote`. */
+  voterAddress?: string;
 }
 
 /** Read `list_proposals` from the governance contract by simulation. */
@@ -863,7 +873,7 @@ export async function fetchProposals(_options: FetchProposalsOptions = {}): Prom
     const confirmedVetoes = getVetoHistory(p.id);
     return {
       ...p,
-      userVote: userVotes.get(p.id),
+      userVote: getUserVote(p.id, _options.voterAddress),
       vetoHistory: p.vetoHistory?.length ? p.vetoHistory : confirmedVetoes,
     };
   });
@@ -878,7 +888,7 @@ export async function fetchProposal(
   const proposals = await fetchProposals(options);
   const proposal = proposals.find((p) => p.id === id);
   if (!proposal) return null;
-  return { ...proposal, userVote: userVotes.get(id) };
+  return { ...proposal, userVote: getUserVote(id, options.voterAddress) };
 }
 
 // ─── Governance write boundary (#1044, #1045) ─────────────────────────────────
@@ -1079,7 +1089,7 @@ export async function castVote(
 
   // Idempotent replay of an identical, already-confirmed vote: return the
   // settled hash without re-signing or re-submitting (#1146).
-  if (userVotes.get(proposalId) === choice) {
+  if (getUserVote(proposalId, voter) === choice) {
     const existingHash = proposalTxHashes.get(cacheKey);
     if (existingHash) return existingHash;
   }
@@ -1107,7 +1117,8 @@ export async function castVote(
     });
 
     // Only a confirmed settlement updates local state (#1142).
-    userVotes.set(proposalId, choice);
+    userVotes.set(userVoteCacheKey(proposalId, voter), choice);
+    latestUserVotes.set(proposalId, choice);
     proposalTxHashes.set(cacheKey, txHash);
     await options.onConfirmed?.(txHash);
     return txHash;

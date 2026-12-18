@@ -6,6 +6,7 @@ import {
   getReferralLink,
   isValidReferralCode,
   normalizeReferralCode,
+  type ReferralAttributionEvent,
   type ReferralCodeRecord,
 } from '../referrals';
 
@@ -101,6 +102,36 @@ describe('referral code normalization and attribution safety', () => {
       expect(replay.reason).toBe('replayed_event');
     }
     expect(replay.ledger.rewardsByReferrer['GREFERRER_A']).toBe(25);
+  });
+
+  it('rejects unknown runtime event types and registry code mismatches', () => {
+    const ledger = createReferralAttributionLedger();
+    const invalidEvent = {
+      eventId: 'event-unknown',
+      type: 'unknown',
+      code: 'AAAA1111',
+      refereeAddress: 'GREFEREE_1',
+      rewardAmount: 25,
+    } as unknown as ReferralAttributionEvent;
+    const invalidType = applyReferralAttribution(ledger, invalidEvent, registry, 500);
+    expect(invalidType.accepted).toBe(false);
+    if (!invalidType.accepted) expect(invalidType.reason).toBe('invalid_event_type');
+
+    const mismatch = applyReferralAttribution(
+      ledger,
+      {
+        eventId: 'event-mismatch',
+        type: 'join',
+        code: 'AAAA1111',
+        refereeAddress: 'GREFEREE_1',
+        rewardAmount: 25,
+      },
+      { AAAA1111: { code: 'BBBB2222', referrerAddress: 'GREFERRER_A' } },
+      500
+    );
+    expect(mismatch.accepted).toBe(false);
+    if (!mismatch.accepted) expect(mismatch.reason).toBe('invalid_code');
+    expect(ledger).toEqual(createReferralAttributionLedger());
   });
 
   it('rejects duplicate joins and conflicting attribution attempts', () => {

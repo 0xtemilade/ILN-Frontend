@@ -17,6 +17,9 @@ export interface InvoicePdfData {
   dueDateFormatted: string;
   /** Canonical invoice URL encoded into the QR code. */
   shareUrl: string;
+  /** Contract read source and latest ledger reported by the invoice simulation. */
+  source?: string;
+  asOfLedger?: number | null;
   /** Optional free-form notes (max 1000 chars). */
   notes?: string;
   /** Optional terms and conditions text. */
@@ -35,15 +38,30 @@ export function invoicePdfFilename(id: bigint): string {
 }
 
 export function invoicePdfFields(invoice: Invoice, data: InvoicePdfData): PdfField[] {
+  const display = (value: string | undefined) => value?.trim() || 'Unavailable';
+  const asOfLedger =
+    typeof data.asOfLedger === 'number' && Number.isSafeInteger(data.asOfLedger)
+      ? String(data.asOfLedger)
+      : 'Unavailable';
   return [
     { label: 'Invoice ID', value: `#${invoice.id.toString()}` },
-    { label: 'Submitter', value: invoice.freelancer },
-    { label: 'Payer', value: invoice.payer },
-    { label: 'Amount', value: `${data.amountFormatted} ${data.tokenSymbol}` },
-    { label: 'Token', value: data.tokenSymbol },
-    { label: 'Discount Rate', value: `${(invoice.discount_rate / 100).toFixed(2)}%` },
-    { label: 'Due Date', value: data.dueDateFormatted },
-    { label: 'Status', value: invoice.status },
+    { label: 'Submitter', value: display(invoice.freelancer) },
+    { label: 'Payer', value: display(invoice.payer) },
+    {
+      label: 'Amount',
+      value: `${display(data.amountFormatted)} ${display(data.tokenSymbol)}`,
+    },
+    { label: 'Token', value: display(data.tokenSymbol) },
+    {
+      label: 'Discount Rate',
+      value: Number.isFinite(invoice.discount_rate)
+        ? `${(invoice.discount_rate / 100).toFixed(2)}%`
+        : 'Unavailable',
+    },
+    { label: 'Due Date', value: display(data.dueDateFormatted) },
+    { label: 'Status', value: display(invoice.status) },
+    { label: 'As of Ledger', value: asOfLedger },
+    { label: 'Data Source', value: display(data.source) },
   ];
 }
 

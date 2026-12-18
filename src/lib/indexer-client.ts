@@ -155,6 +155,14 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
+function isNonNegativeFinite(value: unknown): value is number {
+  return typeof value === 'number' && Number.isFinite(value) && value >= 0;
+}
+
+function isNonNegativeCount(value: unknown): value is number {
+  return isNonNegativeFinite(value) && Number.isSafeInteger(value);
+}
+
 /** How each proxy error code maps onto this client's normalized error states. */
 const PROXY_CODE_STATES: Record<
   IndexerErrorCode,
@@ -345,9 +353,10 @@ export function validateDefaultAnalytics(payload: unknown): MonthlyDefaultBucket
     if (
       typeof b.date !== 'string' ||
       typeof b.label !== 'string' ||
-      typeof b.defaulted !== 'number' ||
-      typeof b.funded !== 'number' ||
-      typeof b.defaultRate !== 'number'
+      !isNonNegativeCount(b.defaulted) ||
+      !isNonNegativeCount(b.funded) ||
+      !isNonNegativeFinite(b.defaultRate) ||
+      b.defaultRate > 100
     ) {
       throw new IndexerClientError({
         type: 'malformed',
@@ -404,9 +413,18 @@ export function validateFundingAnalytics(payload: unknown): DailyFundingBucket[]
     if (
       typeof b.date !== 'string' ||
       typeof b.label !== 'string' ||
-      typeof b.total_usdc_equiv !== 'number' ||
-      typeof b.invoices_funded !== 'number' ||
-      !Array.isArray(b.tokens)
+      !isNonNegativeFinite(b.total_usdc_equiv) ||
+      !isNonNegativeCount(b.invoices_funded) ||
+      !Array.isArray(b.tokens) ||
+      !b.tokens.every(
+        (token) =>
+          isRecord(token) &&
+          typeof token.symbol === 'string' &&
+          token.symbol.length > 0 &&
+          isNonNegativeFinite(token.amount) &&
+          typeof token.color === 'string' &&
+          token.color.length > 0
+      )
     ) {
       throw new IndexerClientError({
         type: 'malformed',

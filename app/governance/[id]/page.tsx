@@ -206,11 +206,14 @@ export default function ProposalDetailPage() {
   const [vetoReasonHash, setVetoReasonHash] = useState('');
   const [isVetoing, setIsVetoing] = useState(false);
   const isVetoingRef = useRef(false);
+  const loadSequenceRef = useRef(0);
   useDocumentTitle({ pageTitle: proposal?.title ?? `Proposal #${proposalId}` });
 
   const load = useCallback(async () => {
+    const requestId = ++loadSequenceRef.current;
     try {
-      const data = await fetchProposal(proposalId);
+      const data = await fetchProposal(proposalId, { voterAddress: address ?? undefined });
+      if (requestId !== loadSequenceRef.current) return;
       if (!data) {
         router.replace('/governance');
         return;
@@ -218,17 +221,21 @@ export default function ProposalDetailPage() {
       setProposal(data);
       setProposalError(null);
     } catch (err) {
+      if (requestId !== loadSequenceRef.current) return;
       setProposal(null);
       setProposalError(err instanceof Error ? err.message : 'Governance proposal unavailable');
     } finally {
-      setLoading(false);
+      if (requestId === loadSequenceRef.current) setLoading(false);
     }
-  }, [proposalId, router]);
+  }, [address, proposalId, router]);
 
   useEffect(() => {
     load();
     const interval = setInterval(load, 30_000);
-    return () => clearInterval(interval);
+    return () => {
+      clearInterval(interval);
+      loadSequenceRef.current += 1;
+    };
   }, [load]);
 
   useEffect(() => {

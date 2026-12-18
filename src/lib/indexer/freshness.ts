@@ -16,10 +16,19 @@ export const INDEXER_LAST_LEDGER_HEADER = 'X-Indexer-Last-Ledger';
 export const INDEXER_LAST_INDEXED_AT_HEADER = 'X-Indexer-Last-Indexed-At';
 
 export const DEFAULT_INDEXER_STALE_AFTER_MS = 5 * 60_000;
-const MIN_STALE_AFTER_MS = 30_000;
-const MAX_STALE_AFTER_MS = 24 * 60 * 60_000;
+export const MIN_INDEXER_STALE_AFTER_MS = 30_000;
+export const MAX_INDEXER_STALE_AFTER_MS = 24 * 60 * 60_000;
 /** Timestamps further than this in the future are treated as malformed. */
 const MAX_CLOCK_SKEW_MS = 5 * 60_000;
+
+function isValidStaleAfterMs(value: unknown): value is number {
+  return (
+    typeof value === 'number' &&
+    Number.isFinite(value) &&
+    value >= MIN_INDEXER_STALE_AFTER_MS &&
+    value <= MAX_INDEXER_STALE_AFTER_MS
+  );
+}
 
 export interface IndexerFreshness {
   lastIndexedLedger: number | null;
@@ -41,7 +50,10 @@ export function parseStaleAfterMs(rawSeconds: string | undefined): number {
   if (!rawSeconds) return DEFAULT_INDEXER_STALE_AFTER_MS;
   const seconds = Number(rawSeconds);
   if (!Number.isFinite(seconds)) return DEFAULT_INDEXER_STALE_AFTER_MS;
-  return Math.min(MAX_STALE_AFTER_MS, Math.max(MIN_STALE_AFTER_MS, Math.round(seconds * 1000)));
+  return Math.min(
+    MAX_INDEXER_STALE_AFTER_MS,
+    Math.max(MIN_INDEXER_STALE_AFTER_MS, Math.round(seconds * 1000))
+  );
 }
 
 function parseLedger(raw: string | null): number | null {
@@ -83,12 +95,14 @@ export function isIndexerFreshness(value: unknown): value is IndexerFreshness {
   const v = value as Record<string, unknown>;
   const ledgerOk =
     v.lastIndexedLedger === null ||
-    (typeof v.lastIndexedLedger === 'number' && Number.isSafeInteger(v.lastIndexedLedger));
+    (typeof v.lastIndexedLedger === 'number' &&
+      Number.isSafeInteger(v.lastIndexedLedger) &&
+      v.lastIndexedLedger > 0);
+  const parsedAt = typeof v.lastIndexedAt === 'string' ? Date.parse(v.lastIndexedAt) : Number.NaN;
   const atOk =
     v.lastIndexedAt === null ||
-    (typeof v.lastIndexedAt === 'string' && !Number.isNaN(Date.parse(v.lastIndexedAt)));
-  const staleOk =
-    typeof v.staleAfterMs === 'number' && Number.isFinite(v.staleAfterMs) && v.staleAfterMs > 0;
+    (Number.isFinite(parsedAt) && parsedAt > 0 && parsedAt <= Date.now() + MAX_CLOCK_SKEW_MS);
+  const staleOk = isValidStaleAfterMs(v.staleAfterMs);
   return ledgerOk && atOk && staleOk;
 }
 
@@ -98,7 +112,16 @@ export function evaluateIndexerFreshness(
   now: number = Date.now()
 ): IndexerFreshnessStatus {
   const lastIndexedAt = freshness.lastIndexedAt ? Date.parse(freshness.lastIndexedAt) : null;
-  if (lastIndexedAt === null || Number.isNaN(lastIndexedAt)) {
+  if (
+    freshness.lastIndexedLedger === null ||
+    !Number.isSafeInteger(freshness.lastIndexedLedger) ||
+    freshness.lastIndexedLedger <= 0 ||
+    !isValidStaleAfterMs(freshness.staleAfterMs) ||
+    lastIndexedAt === null ||
+    !Number.isFinite(lastIndexedAt) ||
+    lastIndexedAt <= 0 ||
+    lastIndexedAt > now + MAX_CLOCK_SKEW_MS
+  ) {
     return {
       state: 'unknown',
       lastIndexedLedger: freshness.lastIndexedLedger,

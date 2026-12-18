@@ -3,12 +3,6 @@ import withPWA from 'next-pwa';
 import { withSentryConfig } from '@sentry/nextjs';
 import { assertNoPublicIndexerSecrets } from './src/lib/indexer/env-guard';
 
-/** The browser SDK posts events to the DSN's host, which the CSP has to allow. */
-function sentryConnectSources(): string[] {
-  const dsn = process.env.NEXT_PUBLIC_SENTRY_DSN;
-  return dsn && URL.canParse(dsn) ? [new URL(dsn).origin] : [];
-}
-
 // Fail the build before Next.js can inline an indexer credential into browser bundles.
 assertNoPublicIndexerSecrets();
 
@@ -26,34 +20,6 @@ const nextConfig: NextConfig & { allowedDevOrigins?: string[] } = {
         // applied to every page (including wallet signing flows) and API route.
         source: '/:path*',
         headers: [
-          {
-            key: 'Content-Security-Policy',
-            value: [
-              "default-src 'self'",
-              "script-src 'self' 'unsafe-inline' 'unsafe-eval' *.vercel.app",
-              "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
-              "font-src 'self' https://fonts.gstatic.com",
-              "img-src 'self' data: https:",
-              "media-src 'self'",
-              [
-                "connect-src 'self'",
-                'https://stellar.expert',
-                'https://horizon.stellar.org',
-                'https://horizon-testnet.stellar.org',
-                'https://rpc-futurenet.stellar.org',
-                'https://soroban-testnet.stellar.org',
-                'https://soroban-rpc.stellar.org',
-                'https://*.supabase.co',
-                'https://api.github.com',
-                ...sentryConnectSources(),
-              ].join(' '),
-              "frame-ancestors 'none'",
-              "object-src 'none'",
-              "base-uri 'self'",
-              "form-action 'self'",
-              'upgrade-insecure-requests',
-            ].join('; '),
-          },
           {
             key: 'X-Content-Type-Options',
             value: 'nosniff',

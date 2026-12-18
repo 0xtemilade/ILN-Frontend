@@ -117,6 +117,8 @@ export default function InvoiceDetailPage({ params }: { params: Promise<{ id: st
                   tokenSymbol,
                   amountFormatted: formatUSDC(invoice.amount),
                   dueDateFormatted: formatDate(invoice.due_date),
+                  source: 'Stellar Soroban invoice contract',
+                  asOfLedger: invoice.asOfLedger,
                 }}
               />
               {/* Sharing is offered to the submitter (#23). */}

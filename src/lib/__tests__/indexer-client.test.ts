@@ -67,6 +67,20 @@ describe('Indexer Schema Validation (#1106)', () => {
         })
       ).toThrow(IndexerClientError);
     });
+
+    it.each([
+      { defaulted: Number.NaN, funded: 10, defaultRate: 10 },
+      { defaulted: 1, funded: Number.POSITIVE_INFINITY, defaultRate: 10 },
+      { defaulted: -1, funded: 10, defaultRate: 10 },
+      { defaulted: 1.5, funded: 10, defaultRate: 10 },
+      { defaulted: 1, funded: 10, defaultRate: 101 },
+    ])('rejects invalid financial values %#', (values) => {
+      expect(() =>
+        validateDefaultAnalytics({
+          monthly: [{ date: '2026-01', label: 'Jan', ...values }],
+        })
+      ).toThrow(IndexerClientError);
+    });
   });
 
   describe('validateFundingAnalytics', () => {
@@ -90,6 +104,23 @@ describe('Indexer Schema Validation (#1106)', () => {
       expect(() =>
         validateFundingAnalytics({
           daily: [{ date: '2026-01-01', total_usdc_equiv: 'invalid' }],
+        })
+      ).toThrow(IndexerClientError);
+    });
+
+    it.each([
+      { total_usdc_equiv: Number.NaN, invoices_funded: 1, tokens: [] },
+      { total_usdc_equiv: 10, invoices_funded: 1.5, tokens: [] },
+      { total_usdc_equiv: 10, invoices_funded: 1, tokens: [{ symbol: 'USDC' }] },
+      {
+        total_usdc_equiv: 10,
+        invoices_funded: 1,
+        tokens: [{ symbol: 'USDC', amount: Number.NaN, color: '#008080' }],
+      },
+    ])('rejects invalid funding values or token records %#', (values) => {
+      expect(() =>
+        validateFundingAnalytics({
+          daily: [{ date: '2026-01-01', label: 'Jan 1', ...values }],
         })
       ).toThrow(IndexerClientError);
     });

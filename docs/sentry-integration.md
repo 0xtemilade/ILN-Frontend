@@ -47,7 +47,7 @@ Sentry is initialized through the Next.js instrumentation files, which Turbopack
 
 Do not add a `sentry.client.config.ts`. The SDK injects that file into webpack builds, which would initialize the browser SDK a second time.
 
-The browser sends events directly to the DSN's host, so `next.config.ts` adds that origin to the CSP `connect-src` directive at build time.
+The browser sends events directly to the DSN's host, so `buildPageCsp` in `src/lib/security/csp.ts` (applied per request by `proxy.ts`) adds that origin to the page CSP `connect-src` directive.
 
 ---
 

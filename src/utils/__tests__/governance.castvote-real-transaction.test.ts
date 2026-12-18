@@ -36,6 +36,7 @@ import {
 } from './helpers/governanceSession';
 
 const SIGNER = 'GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF';
+const OTHER_SIGNER = 'G' + 'B'.repeat(55);
 
 function tallySnapshot() {
   return MOCK_PROPOSALS.map((p) => ({
@@ -85,6 +86,8 @@ describe('castVote real Soroban transaction (#651)', () => {
     // No in-memory tally mutation; the next contract read supplies the result.
     expect(tallySnapshot()).toEqual(before);
     expect(getUserVote(1)).toBe('For');
+    expect(getUserVote(1, SIGNER)).toBe('For');
+    expect(getUserVote(1, OTHER_SIGNER)).toBeUndefined();
   });
 
   it('does not ask the wallet to sign when the dry run fails', async () => {
