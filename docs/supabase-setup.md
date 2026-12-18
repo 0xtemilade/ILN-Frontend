@@ -37,17 +37,42 @@ To ensure zero-downtime releases and safe recovery if a frontend deployment must
 1. **Versioned Up/Down Pairs**: Every schema change in `supabase/migrations/` must have both a forward migration (`<version>_<name>.sql`) and a rollback migration (`<version>_<name>.down.sql`).
 2. **Schema Tracking Table**: Migrations record their execution state in `public._schema_migrations` (version, name, SHA256 checksum, applied_at).
 3. **Transactional Execution**: Migrations are wrapped in `BEGIN; ... COMMIT;` blocks to ensure atomic changes.
+4. **Unique Versions**: Each version number belongs to exactly one migration. `pnpm run db:verify` enforces this and the up/down pairing in CI on every pull request, and the other commands refuse to emit SQL while it fails.
+5. **Immutable After Apply**: Never edit a migration that has been applied anywhere. The generated SQL aborts when the checksum recorded in the database differs from the local file.
+
+The tool only generates SQL. It never connects to a database, so it needs no credentials.
 
 ### Available Migration Commands
 
-| Command | Purpose |
-| :--- | :--- |
-| `pnpm run db:status` | Inspect all discovered migrations and check rollback readiness |
-| `pnpm run db:verify` | Verify that every migration has a matching, non-empty rollback script |
-| `pnpm run db:dry-run up` | Output the complete transactional SQL to apply pending migrations |
-| `pnpm run db:dry-run down` | Output the transactional rollback SQL for the latest migration |
-| `pnpm run db:migrate` | Generate and execute forward migrations |
-| `pnpm run db:rollback` | Generate and execute rollback migrations |
+| Command                                           | Purpose                                                                        |
+| :------------------------------------------------ | :----------------------------------------------------------------------------- |
+| `pnpm run db:status [--applied applied.json]`     | List migrations, rollback readiness and, with applied state, what is pending   |
+| `pnpm run db:verify`                              | Fail on duplicate versions and on missing or empty migration/rollback scripts  |
+| `pnpm run db:migrate [--applied applied.json]`    | Generate the SQL for pending migrations                                        |
+| `pnpm run db:rollback --applied applied.json`     | Generate the SQL that rolls back the highest applied version                   |
+| `pnpm run db:dry-run up\|down [--applied <file>]` | Same output as `db:migrate` / `db:rollback`, labeled as a plan                 |
+
+SQL goes to stdout and messages to stderr. To save the SQL, call the script directly so that pnpm's own output is not included: `node scripts/migrate-supabase.mjs up --applied applied.json > up.sql`.
+
+### Exporting the applied state
+
+Run this in the SQL Editor (or with `psql -At`) and save the result as `applied.json`:
+
+```sql
+select json_agg(json_build_object('version', version, 'checksum', checksum) order by version)
+from public._schema_migrations;
+```
+
+- `up` emits only the migrations missing from that file. Without `--applied` it emits all of them, and each one is skipped at execution time if the database already records its version, so running the output twice is a no-op.
+- `down` requires `--applied`. The generated SQL aborts if its target is no longer the latest applied version.
+
+### Checksum mismatches
+
+A mismatch means an applied migration was edited afterwards, so the database may not match the file. Restore the original file from Git and put the change in a new migration. Update the recorded checksum by hand only after confirming that the live schema matches the edited file.
+
+### One-time fix-up: SEP-10 migration renumbered from 002 to 003
+
+`002_sep10_auth_challenges.sql` shared its version with `002_add_reminder_frequency_column.sql` and is now `003_sep10_auth_challenges.sql`. Its content is unchanged. The tracking table held a single `002` row for both files, so databases that recorded the SEP-10 migration under `002` report a checksum mismatch until you run [renumber-002-sep10-auth-challenges.sql](../supabase/fixups/renumber-002-sep10-auth-challenges.sql) once. The script detects which of the two files were applied and is safe to run on any environment that has the tracking table.
 
 ---
 
@@ -75,7 +100,8 @@ If a frontend release must be rolled back due to a critical incident (SEV-1):
    - Execute `vercel rollback` to immediately restore the last known-good frontend deployment (see [docs/incident-response.md](./incident-response.md)).
    - Because of the Expand pattern, the previous frontend code remains fully compatible with the additive database schema.
 2. **Database Rollback (If Required)**:
-   - Generate the rollback script: `pnpm run db:dry-run down`
+   - [Export the applied state](#exporting-the-applied-state) to `applied.json`.
+   - Generate the rollback script: `pnpm run db:rollback --applied applied.json`
    - Review the generated SQL in the terminal.
    - Execute the rollback SQL in the Supabase Dashboard SQL Editor or via `psql`.
    - Verify table structure: `SELECT * FROM public._schema_migrations;`
@@ -88,3 +114,5 @@ If a frontend release must be rolled back due to a critical incident (SEV-1):
 | :--- | :--- | :--- | :--- |
 | `001` | [001_init_reminders.sql](../supabase/migrations/001_init_reminders.sql) | [001_init_reminders.down.sql](../supabase/migrations/001_init_reminders.down.sql) | Initial tables for reminder preferences & sent logs |
 | `002` | [002_add_reminder_frequency_column.sql](../supabase/migrations/002_add_reminder_frequency_column.sql) | [002_add_reminder_frequency_column.down.sql](../supabase/migrations/002_add_reminder_frequency_column.down.sql) | Additive reminder frequency preference field |
+| `003` | [003_sep10_auth_challenges.sql](../supabase/migrations/003_sep10_auth_challenges.sql) | [003_sep10_auth_challenges.down.sql](../supabase/migrations/003_sep10_auth_challenges.down.sql) | One-time SEP-10 challenge store |
+| `004` | [004_dispute_submissions.sql](../supabase/migrations/004_dispute_submissions.sql) | [004_dispute_submissions.down.sql](../supabase/migrations/004_dispute_submissions.down.sql) | Dispute records and private evidence bucket |

@@ -215,15 +215,21 @@ const pwaWrapped = withPWA({
   ],
 })(nextConfig);
 
-// Wrap with Sentry to enable source map upload at build time.
-// Source maps are deleted from the Vercel CDN after upload (hideSourceMaps: true)
-// so they are not publicly accessible. See docs/sentry-integration.md.
+// Wrap with Sentry to enable source map upload at build time. Builds use Turbopack, where the
+// SDK uploads from Next's `runAfterProductionCompile` hook (requires @sentry/nextjs >= 10) and
+// then deletes the maps so they are never served. See docs/sentry-integration.md.
 export default withSentryConfig(pwaWrapped, {
   org: process.env.SENTRY_ORG,
   project: process.env.SENTRY_PROJECT,
+  authToken: process.env.SENTRY_AUTH_TOKEN,
   silent: !process.env.CI,
   sourcemaps: {
+    // Without a token nothing can be uploaded, so do not generate browser source maps that
+    // would otherwise be deployed publicly.
+    disable: !process.env.SENTRY_AUTH_TOKEN,
     deleteSourcemapsAfterUpload: true,
   },
-  disableLogger: true,
+  webpack: {
+    treeshake: { removeDebugLogging: true },
+  },
 });

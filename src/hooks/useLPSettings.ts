@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useMemo } from 'react';
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { supabase } from '@/lib/supabase';
 import { useWallet } from '@/context/WalletContext';
 import type { NotificationCategory } from '@/context/NotificationContext';
@@ -6,6 +6,7 @@ import {
   NOTIFICATION_CATEGORIES,
   notificationPreferencesStorageKey,
 } from '@/utils/notificationHelpers';
+import type { UnknownPayerPolicy } from '@/utils/risk';
 
 /**
  * Device-level LP risk settings. Notification preferences are NOT stored here:
@@ -14,6 +15,8 @@ import {
  * into an unauthenticated session.
  */
 const SETTINGS_KEY = 'iln-lp-settings';
+/** Notifies other mounted `useLPSettings` instances, e.g. the page behind the settings modal. */
+const SETTINGS_CHANGED_EVENT = 'iln:lp-settings-changed';
 
 export interface NotificationPreferences {
   categories: Record<NotificationCategory, boolean>;
@@ -22,10 +25,20 @@ export interface NotificationPreferences {
   email: string;
 }
 
-interface LPSettings {
+interface DeviceSettings {
   minReputation: number;
+  /** Applies only while `minReputation` is above zero. */
+  unknownPayerPolicy: UnknownPayerPolicy;
+}
+
+interface LPSettings extends DeviceSettings {
   notificationPreferences: NotificationPreferences;
 }
+
+const DEFAULT_DEVICE_SETTINGS: DeviceSettings = {
+  minReputation: 0,
+  unknownPayerPolicy: 'include',
+};
 
 const DEFAULT_NOTIFICATION_PREFERENCES: NotificationPreferences = {
   categories: {
@@ -88,9 +101,59 @@ function loadNotificationPreferences(walletAddress: string): NotificationPrefere
   }
 }
 
+function normalizeUnknownPayerPolicy(value: unknown): UnknownPayerPolicy {
+  return value === 'exclude' ? 'exclude' : 'include';
+}
+
+function serializeDeviceSettings(settings: DeviceSettings): Record<string, unknown> {
+  const payload: Record<string, unknown> = { minReputation: settings.minReputation };
+  // Keep the default policy implicit so existing stored settings keep their
+  // compact shape; non-default policies must survive reloads and sync events.
+  if (settings.unknownPayerPolicy !== 'include') {
+    payload.unknownPayerPolicy = settings.unknownPayerPolicy;
+  }
+  return payload;
+}
+
+function loadDeviceSettings(): DeviceSettings {
+  try {
+    const stored = localStorage.getItem(SETTINGS_KEY);
+    if (!stored) return { ...DEFAULT_DEVICE_SETTINGS };
+
+    const parsed = JSON.parse(stored);
+    const minReputation =
+      typeof parsed?.minReputation === 'number' && Number.isFinite(parsed.minReputation)
+        ? parsed.minReputation
+        : 0;
+    const unknownPayerPolicy = normalizeUnknownPayerPolicy(parsed?.unknownPayerPolicy);
+
+    // Legacy versions wrote notification preferences (including email) to
+    // this global key. They are not tied to a wallet, so they are ignored
+    // and removed instead of being applied to whichever wallet connects.
+    if (parsed && typeof parsed === 'object' && 'notificationPreferences' in parsed) {
+      try {
+        localStorage.setItem(
+          SETTINGS_KEY,
+          JSON.stringify(serializeDeviceSettings({ minReputation, unknownPayerPolicy }))
+        );
+      } catch (e) {
+        console.error('Failed to migrate LP settings', e);
+      }
+    }
+
+    return { minReputation, unknownPayerPolicy };
+  } catch (e) {
+    console.error('Failed to load LP settings', e);
+    return { ...DEFAULT_DEVICE_SETTINGS };
+  }
+}
+
 export function useLPSettings() {
   const { address } = useWallet();
-  const [minReputation, setMinReputation] = useState(0);
+  const [deviceSettings, setDeviceSettings] = useState<DeviceSettings>({
+    ...DEFAULT_DEVICE_SETTINGS,
+  });
+  const deviceSettingsRef = useRef(deviceSettings);
   const [notificationState, setNotificationState] = useState<{
     wallet: string | null;
     preferences: NotificationPreferences;
@@ -101,32 +164,32 @@ export function useLPSettings() {
   const [isLoaded, setIsLoaded] = useState(false);
 
   useEffect(() => {
-    try {
-      const stored = localStorage.getItem(SETTINGS_KEY);
-      if (stored) {
-        const parsed = JSON.parse(stored);
-        const storedMinReputation =
-          typeof parsed?.minReputation === 'number' && Number.isFinite(parsed.minReputation)
-            ? parsed.minReputation
-            : 0;
-        setMinReputation(storedMinReputation);
+    const loaded = loadDeviceSettings();
+    deviceSettingsRef.current = loaded;
+    setDeviceSettings(loaded);
+    setIsLoaded(true);
+  }, []);
 
-        // Legacy versions wrote notification preferences (including email) to
-        // this global key. They are not tied to a wallet, so they are ignored
-        // and removed instead of being applied to whichever wallet connects.
-        if (parsed && typeof parsed === 'object' && 'notificationPreferences' in parsed) {
-          try {
-            localStorage.setItem(SETTINGS_KEY, JSON.stringify({ minReputation: storedMinReputation }));
-          } catch (e) {
-            console.error('Failed to migrate LP settings', e);
-          }
-        }
-      }
-    } catch (e) {
-      console.error('Failed to load LP settings', e);
-    } finally {
-      setIsLoaded(true);
-    }
+  useEffect(() => {
+    const onSettingsChanged = (event: Event) => {
+      const detail = (event as CustomEvent<Partial<DeviceSettings>>).detail;
+      if (!detail || typeof detail !== 'object') return;
+      const current = deviceSettingsRef.current;
+      const next: DeviceSettings = {
+        minReputation:
+          typeof detail.minReputation === 'number' && Number.isFinite(detail.minReputation)
+            ? detail.minReputation
+            : current.minReputation,
+        unknownPayerPolicy:
+          detail.unknownPayerPolicy === 'exclude' || detail.unknownPayerPolicy === 'include'
+            ? detail.unknownPayerPolicy
+            : current.unknownPayerPolicy,
+      };
+      deviceSettingsRef.current = next;
+      setDeviceSettings(next);
+    };
+    window.addEventListener(SETTINGS_CHANGED_EVENT, onSettingsChanged);
+    return () => window.removeEventListener(SETTINGS_CHANGED_EVENT, onSettingsChanged);
   }, []);
 
   useEffect(() => {
@@ -167,23 +230,42 @@ export function useLPSettings() {
 
   const settings = useMemo<LPSettings>(
     () => ({
-      minReputation,
+      minReputation: deviceSettings.minReputation,
+      unknownPayerPolicy: deviceSettings.unknownPayerPolicy,
       notificationPreferences: activeNotificationPreferences,
     }),
-    [minReputation, activeNotificationPreferences]
+    [deviceSettings, activeNotificationPreferences]
   );
 
-  const updateSettings = useCallback((newSettings: Partial<LPSettings>) => {
-    setMinReputation((current) => {
-      const next = newSettings.minReputation ?? current;
-      try {
-        localStorage.setItem(SETTINGS_KEY, JSON.stringify({ minReputation: next }));
-      } catch (e) {
-        console.error('Failed to save LP settings', e);
-      }
-      return next;
-    });
+  const saveDeviceSettings = useCallback((updated: DeviceSettings) => {
+    deviceSettingsRef.current = updated;
+    setDeviceSettings(updated);
+    try {
+      localStorage.setItem(SETTINGS_KEY, JSON.stringify(serializeDeviceSettings(updated)));
+    } catch (e) {
+      console.error('Failed to save LP settings', e);
+    }
+    window.dispatchEvent(new CustomEvent(SETTINGS_CHANGED_EVENT, { detail: updated }));
   }, []);
+
+  const updateSettings = useCallback(
+    (newSettings: Partial<LPSettings>) => {
+      const current = deviceSettingsRef.current;
+      const next: DeviceSettings = {
+        minReputation:
+          typeof newSettings.minReputation === 'number' && Number.isFinite(newSettings.minReputation)
+            ? newSettings.minReputation
+            : current.minReputation,
+        unknownPayerPolicy:
+          newSettings.unknownPayerPolicy === 'exclude' ||
+          newSettings.unknownPayerPolicy === 'include'
+            ? newSettings.unknownPayerPolicy
+            : current.unknownPayerPolicy,
+      };
+      saveDeviceSettings(next);
+    },
+    [saveDeviceSettings]
+  );
 
   const updateNotificationPreferences = useCallback(
     (partial: Partial<NotificationPreferences>) => {

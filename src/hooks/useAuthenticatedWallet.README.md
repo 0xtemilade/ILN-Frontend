@@ -48,7 +48,7 @@ if (authStatus === 'error') {
 
 ## Deployment configuration
 
-Configure `SEP10_HOME_DOMAIN`, `SEP10_SERVER_SECRET_KEY`, `JWT_SECRET_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_APP_URL`, and the Stellar network passphrase. Apply [the SEP-10 challenge migration](../../supabase/migrations/002_sep10_auth_challenges.sql) before enabling the routes. Secrets must stay server-side and must not use a `NEXT_PUBLIC_` prefix.
+Configure `SEP10_HOME_DOMAIN`, `SEP10_SERVER_SECRET_KEY`, `JWT_SECRET_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_APP_URL`, and the Stellar network passphrase. Apply [the SEP-10 challenge migration](../../supabase/migrations/003_sep10_auth_challenges.sql) before enabling the routes. Secrets must stay server-side and must not use a `NEXT_PUBLIC_` prefix.
 
 See [SEP-10 deployment configuration](../../docs/sep-10-auth.md) for the `stellar.toml` boundary, endpoint setup, replay protection, and operational guidance.
 
