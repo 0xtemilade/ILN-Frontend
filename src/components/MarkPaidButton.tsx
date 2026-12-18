@@ -1,8 +1,9 @@
 'use client';
 
-import { useState } from 'react';
+import { useCallback, useState } from 'react';
 import { useToast } from '@/context/ToastContext';
 import { useTransaction } from '@/hooks/useTransaction';
+import { useFocusTrap } from '@/hooks/useFocusTrap';
 import { markPaid, type Invoice } from '@/utils/soroban';
 
 interface MarkPaidButtonProps {
@@ -30,6 +31,10 @@ export default function MarkPaidButton({
   const [isPaying, setIsPaying] = useState(false);
   const { execute, signingModal } = useTransaction();
   const { addToast, updateToast } = useToast();
+  const handleEscape = useCallback(() => {
+    if (!isPaying) setOpen(false);
+  }, [isPaying]);
+  const modalRef = useFocusTrap<HTMLDivElement>(open, handleEscape);
 
   const canMarkPaid =
     Boolean(walletAddress) &&
@@ -81,6 +86,7 @@ export default function MarkPaidButton({
       <button
         type="button"
         onClick={() => setOpen(true)}
+        aria-haspopup="dialog"
         className={
           compact
             ? 'flex w-full items-center gap-2 px-4 py-2.5 text-left text-sm font-semibold text-primary transition-colors hover:bg-primary-container/50'
@@ -93,10 +99,21 @@ export default function MarkPaidButton({
 
       {open ? (
         <div className="fixed inset-0 z-[100] flex items-center justify-center bg-background/80 p-4 backdrop-blur-sm">
-          <div className="w-full max-w-md rounded-2xl border border-outline-variant/20 bg-surface-container-lowest shadow-2xl">
+          <div
+            ref={modalRef}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="mark-paid-title"
+            className="w-full max-w-md rounded-2xl border border-outline-variant/20 bg-surface-container-lowest shadow-2xl"
+          >
             <div className="border-b border-outline-variant/10 p-6">
-              <h3 className="flex items-center gap-2 text-xl font-bold text-primary">
-                <span className="material-symbols-outlined">paid</span>
+              <h3
+                id="mark-paid-title"
+                className="flex items-center gap-2 text-xl font-bold text-primary"
+              >
+                <span className="material-symbols-outlined" aria-hidden="true">
+                  paid
+                </span>
                 Mark Invoice as Paid
               </h3>
             </div>

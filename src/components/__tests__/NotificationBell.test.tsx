@@ -203,4 +203,40 @@ describe('NotificationBell', () => {
     expect(fetchMock).toHaveBeenLastCalledWith('/api/notifications/GOTHER');
     expect(notificationState.setNotifications).not.toHaveBeenCalled();
   });
+
+  it('closes the drawer and clears degraded state when the wallet changes', async () => {
+    fetchMock
+      .mockResolvedValueOnce({ ok: false, status: 503 })
+      .mockResolvedValue({ ok: true, status: 200, json: async () => [] });
+
+    const { rerender } = render(<NotificationBell />);
+    await flush();
+
+    const bell = screen.getByRole('button', { name: /temporarily unavailable/i });
+    await act(async () => {
+      bell.click();
+    });
+    expect(screen.getByText('drawer')).toBeInTheDocument();
+
+    walletState.address = 'GOTHER';
+    rerender(<NotificationBell />);
+    await flush();
+
+    expect(screen.queryByText('drawer')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('notification-service-unavailable')).not.toBeInTheDocument();
+  });
+
+  it('does not fetch or expose bell UI when the wallet is disconnected', async () => {
+    fetchMock.mockResolvedValue({ ok: true, status: 200, json: async () => [] });
+    const { container, rerender } = render(<NotificationBell />);
+    await flush();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    walletState.isConnected = false;
+    rerender(<NotificationBell />);
+    await flush();
+
+    expect(container).toBeEmptyDOMElement();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
 });

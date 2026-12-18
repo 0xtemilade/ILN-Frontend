@@ -548,6 +548,10 @@ export default function SubmitInvoiceForm({ initialValues, prefillId }: SubmitIn
           })}
         </div>
 
+        <p className="sr-only" role="status" aria-live="polite">
+          Step {step} of {STEPS.length}: {STEPS.find((item) => item.id === step)?.label}
+        </p>
+
         <form className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_320px]" onSubmit={handleSubmit}>
           <div className="space-y-5">
             {step === 1 ? (
@@ -799,13 +803,20 @@ export default function SubmitInvoiceForm({ initialValues, prefillId }: SubmitIn
             ) : null}
 
             {displayErrors.submit ? (
-              <div className="rounded-2xl border border-error/15 bg-error-container/70 px-4 py-3 text-sm text-on-error-container">
+              <div
+                role="alert"
+                className="rounded-2xl border border-error/15 bg-error-container/70 px-4 py-3 text-sm text-on-error-container"
+              >
                 {displayErrors.submit}
               </div>
             ) : null}
 
             {submittedInvoiceId ? (
-              <div className="rounded-2xl border border-primary/15 bg-primary-container/35 px-4 py-4">
+              <div
+                role="status"
+                aria-live="polite"
+                className="rounded-2xl border border-primary/15 bg-primary-container/35 px-4 py-4"
+              >
                 <p className="text-xs font-bold uppercase tracking-[0.22em] text-on-primary-container/80">
                   {t('submitForm.submissionSuccess')}
                 </p>
@@ -933,7 +944,7 @@ function Field({
       </div>
       {children}
       {error ? (
-        <p id={errorId} className="mt-2 text-xs font-bold text-error">
+        <p id={errorId} role="alert" className="mt-2 text-xs font-bold text-error">
           {error}
         </p>
       ) : null}

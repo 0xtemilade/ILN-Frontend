@@ -1,6 +1,7 @@
 'use client';
 
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import { useFocusTrap } from '@/hooks/useFocusTrap';
 import { fetchProtocolParameters } from '@/utils/governance';
 import { Invoice, TokenMetadata, getTokenAllowance } from '@/utils/soroban';
 import { formatTokenAmount, formatAddress } from '@/utils/format';
@@ -37,6 +38,10 @@ export default function PayerSettlementModal({
   const [partialAmount, setPartialAmount] = useState('');
   const [allowance, setAllowance] = useState<bigint>(0n);
   const [loadingAllowance, setLoadingAllowance] = useState(false);
+  const handleEscape = useCallback(() => {
+    if (!submitting) onClose();
+  }, [onClose, submitting]);
+  const modalRef = useFocusTrap<HTMLDivElement>(isOpen, handleEscape);
 
   const isPastDue = useMemo(() => {
     if (!invoice.due_date) return false;
@@ -90,16 +95,31 @@ export default function PayerSettlementModal({
 
   return (
     <div className="fixed inset-0 z-[100] flex items-center justify-center bg-background/80 p-4 backdrop-blur-sm">
-      <div className="w-full max-w-lg rounded-2xl border border-outline-variant/20 bg-surface-container-lowest shadow-2xl overflow-hidden">
+      <div
+        ref={modalRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="settle-invoice-title"
+        className="w-full max-w-lg rounded-2xl border border-outline-variant/20 bg-surface-container-lowest shadow-2xl overflow-hidden"
+      >
         <div className="border-b border-outline-variant/10 p-6 flex justify-between items-center bg-surface-container-low">
           <div>
-            <h2 className="text-xl font-bold">Settle Invoice #{invoice.id.toString()}</h2>
+            <h2 id="settle-invoice-title" className="text-xl font-bold">
+              Settle Invoice #{invoice.id.toString()}
+            </h2>
             <p className="mt-1 text-sm text-on-surface-variant">
               Review payment details and confirm settlement.
             </p>
           </div>
-          <button onClick={onClose} className="text-on-surface-variant hover:text-on-surface">
-            <span className="material-symbols-outlined">close</span>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close settlement modal"
+            className="text-on-surface-variant hover:text-on-surface"
+          >
+            <span className="material-symbols-outlined" aria-hidden="true">
+              close
+            </span>
           </button>
         </div>
 
@@ -126,10 +146,18 @@ export default function PayerSettlementModal({
 
           <div className="space-y-4">
             <div className="flex items-center justify-between">
-              <label className="text-sm font-bold text-on-surface">Payment Type</label>
-              <div className="flex bg-surface-container-high p-1 rounded-lg">
+              <span className="text-sm font-bold text-on-surface" id="payment-type-label">
+                Payment Type
+              </span>
+              <div
+                role="group"
+                aria-labelledby="payment-type-label"
+                className="flex bg-surface-container-high p-1 rounded-lg"
+              >
                 <button
+                  type="button"
                   onClick={() => setPayFull(true)}
+                  aria-pressed={payFull}
                   className={`px-3 py-1.5 text-xs font-bold rounded-md transition-colors ${
                     payFull
                       ? 'bg-primary text-white shadow-sm'
@@ -139,7 +167,9 @@ export default function PayerSettlementModal({
                   Full Amount
                 </button>
                 <button
+                  type="button"
                   onClick={() => setPayFull(false)}
+                  aria-pressed={!payFull}
                   className={`px-3 py-1.5 text-xs font-bold rounded-md transition-colors ${
                     !payFull
                       ? 'bg-primary text-white shadow-sm'
@@ -158,6 +188,7 @@ export default function PayerSettlementModal({
                     type="number"
                     value={partialAmount}
                     onChange={(e) => setPartialAmount(e.target.value)}
+                    aria-label="Partial payment amount"
                     placeholder="0.00"
                     className="w-full rounded-xl border border-outline-variant/30 bg-surface-container-lowest p-4 text-lg font-bold outline-none focus:border-primary pr-16"
                   />
@@ -244,12 +275,15 @@ export default function PayerSettlementModal({
 
         <div className="p-6 bg-surface-container-low border-t border-outline-variant/10 flex gap-4">
           <button
+            type="button"
             onClick={onClose}
-            className="flex-1 rounded-xl border border-outline-variant/30 px-4 py-3 text-sm font-bold text-on-surface-variant hover:bg-surface-container-high transition-colors"
+            disabled={submitting}
+            className="flex-1 rounded-xl border border-outline-variant/30 px-4 py-3 text-sm font-bold text-on-surface-variant hover:bg-surface-container-high transition-colors disabled:opacity-50"
           >
             Cancel
           </button>
           <button
+            type="button"
             onClick={() => onConfirm(amountToPay)}
             disabled={submitting || amountToPay <= 0n || loadingAllowance}
             className="flex-[2] rounded-xl bg-primary px-4 py-3 text-sm font-bold text-white transition-all hover:scale-[1.02] active:scale-[0.98] disabled:opacity-50 disabled:hover:scale-100 flex items-center justify-center gap-2"

@@ -1,6 +1,6 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 
-async function waitForHydration(page: import('@playwright/test').Page) {
+async function waitForHydration(page: Page) {
   await page.waitForFunction(
     () => {
       const nav = document.querySelector('nav');
@@ -8,6 +8,145 @@ async function waitForHydration(page: import('@playwright/test').Page) {
     },
     { timeout: 15000 }
   );
+}
+
+// Valid Stellar addresses used by the accessibility-gate RPC fixture.
+const A11Y_FREELANCER = 'GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF';
+const A11Y_PAYER = 'GBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBVN';
+const A11Y_LP = 'GCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC6B';
+const A11Y_USDC_TOKEN = 'CCW67TSZV3SSS2HXMBQ5JFGCKJNXKZM7UQUWUZPUTHXSTZLEO7SJMI75';
+
+function xdrScString(value: string): Buffer {
+  const bytes = Buffer.from(value, 'utf8');
+  const padding = (4 - (bytes.length % 4)) % 4;
+  const output = Buffer.alloc(8 + bytes.length + padding);
+  output.writeUInt32BE(14, 0); // SCV_STRING
+  output.writeUInt32BE(bytes.length, 4);
+  bytes.copy(output, 8);
+  return output;
+}
+
+function xdrScU32(value: number): Buffer {
+  const output = Buffer.alloc(8);
+  output.writeUInt32BE(3, 0); // SCV_U32
+  output.writeUInt32BE(value, 4);
+  return output;
+}
+
+function xdrScU64(value: bigint): Buffer {
+  const output = Buffer.alloc(12);
+  output.writeUInt32BE(5, 0); // SCV_U64
+  output.writeBigUInt64BE(value, 4);
+  return output;
+}
+
+function xdrScI128(value: bigint): Buffer {
+  const output = Buffer.alloc(20);
+  output.writeUInt32BE(10, 0); // SCV_I128
+  const unsigned = value < 0n ? (1n << 128n) + value : value;
+  output.writeBigUInt64BE(unsigned >> 64n, 4);
+  output.writeBigUInt64BE(unsigned & ((1n << 64n) - 1n), 12);
+  return output;
+}
+
+function xdrScMap(entries: Array<[Buffer, Buffer]>): Buffer {
+  const header = Buffer.alloc(8);
+  header.writeUInt32BE(17, 0); // SCV_MAP
+  header.writeUInt32BE(entries.length, 4);
+  return Buffer.concat([header, ...entries.flatMap(([key, value]) => [key, value])]);
+}
+
+function buildInvoiceRetvalBase64(status: 'Pending' | 'Funded'): string {
+  return xdrScMap([
+    [xdrScString('id'), xdrScI128(1n)],
+    [xdrScString('freelancer'), xdrScString(A11Y_FREELANCER)],
+    [xdrScString('payer'), xdrScString(A11Y_PAYER)],
+    [xdrScString('amount'), xdrScI128(10_000_000n)],
+    [xdrScString('due_date'), xdrScU64(1_893_456_000n)],
+    [xdrScString('discount_rate'), xdrScU32(300)],
+    [xdrScString('status'), xdrScString(status)],
+    [xdrScString('token'), xdrScString(A11Y_USDC_TOKEN)],
+  ]).toString('base64');
+}
+
+async function seedWalletConnectSession(page: Page, address: string) {
+  await page.addInitScript((addr: string) => {
+    localStorage.setItem('iln_wallet_provider', 'walletconnect');
+    localStorage.setItem(
+      'iln_walletconnect_session',
+      JSON.stringify({ topic: 'e2e-a11y-gate', address: addr, network: 'TESTNET' })
+    );
+  }, address);
+}
+
+/**
+ * Serves a deterministic Soroban invoice for the accessibility gate so funding
+ * and settlement dialogs render without depending on a live testnet contract.
+ */
+async function installInvoiceRpcFixture(page: Page, status: 'Pending' | 'Funded') {
+  const invoiceRetval = buildInvoiceRetvalBase64(status);
+  await page.route('**/*soroban*', async (route) => {
+    const request = route.request();
+    if (request.method() !== 'POST') {
+      await route.continue();
+      return;
+    }
+
+    let body: { id?: number; method?: string; params?: { transaction?: string } };
+    try {
+      body = request.postDataJSON();
+    } catch {
+      await route.continue();
+      return;
+    }
+    if (body.method !== 'simulateTransaction' || typeof body.params?.transaction !== 'string') {
+      await route.continue();
+      return;
+    }
+
+    const tx = Buffer.from(body.params.transaction, 'base64').toString('latin1');
+    let retval: string | null = null;
+    if (tx.includes('get_invoice_count')) retval = xdrScU64(1n).toString('base64');
+    else if (tx.includes('get_invoice')) retval = invoiceRetval;
+    else if (tx.includes('get_token_decimals')) retval = xdrScU32(7).toString('base64');
+    else if (tx.includes('allowance')) retval = xdrScI128(0n).toString('base64');
+    else if (tx.includes('balance')) retval = xdrScI128(1_000_000_000n).toString('base64');
+    else if (tx.includes('decimals')) retval = xdrScU32(7).toString('base64');
+    else if (tx.includes('symbol')) retval = xdrScString('USDC').toString('base64');
+    else if (tx.includes('name')) retval = xdrScString('USD Coin').toString('base64');
+    else if (tx.includes('max_invoice_amount') || tx.includes('token_volume_cap'))
+      retval = xdrScU64(0n).toString('base64');
+
+    if (!retval) {
+      await route.continue();
+      return;
+    }
+
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        jsonrpc: '2.0',
+        id: body.id ?? 1,
+        result: {
+          transactionData: 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=',
+          minResourceFee: '100',
+          events: [],
+          results: [{ auth: [], xdr: retval }],
+          latestLedger: 12345,
+        },
+      }),
+    });
+  });
+}
+
+function futureDateInput(daysFromNow: number): string {
+  const date = new Date();
+  date.setDate(date.getDate() + daysFromNow);
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
 }
 
 test.describe('Core user journeys', () => {
@@ -518,6 +657,181 @@ test.describe('Core user journeys', () => {
       expect(stored).toHaveLength(1);
       expect(stored[0]?.hash).toBe(TIMED_OUT_HASH);
       expect(sendTxCount).toBe(0);
+    });
+  });
+
+  /**
+   * Accessibility gate for financial flows (#1339).
+   *
+   * Verifies that keyboard and screen-reader users can complete the critical
+   * paths: submission review, funding confirmation, settlement confirmation,
+   * and governance navigation/validation. Assertions rely on accessible roles,
+   * names, focus movement, live-region status, and error associations rather
+   * than CSS classes.
+   */
+  test.describe('Accessibility gate: keyboard and screen-reader financial flows (#1339)', () => {
+    test.slow();
+
+    test('submission: keyboard user gets associated alerts and reaches review step', async ({
+      page,
+    }) => {
+      await seedWalletConnectSession(page, A11Y_LP);
+      await page.goto('/submit', { waitUntil: 'domcontentloaded' });
+      await waitForHydration(page);
+      await expect(page.getByRole('button', { name: /disconnect/i })).toBeVisible({
+        timeout: 15000,
+      });
+
+      const payerInput = page.getByPlaceholder('G...');
+      await payerInput.focus();
+      await page.keyboard.type('invalid-address');
+      await page.keyboard.press('Tab');
+
+      const payerError = page.locator('#payer-error');
+      await expect(payerError).toBeVisible();
+      await expect(payerError).toHaveAttribute('role', 'alert');
+      await expect(payerInput).toHaveAttribute('aria-invalid', 'true');
+      await expect(payerInput).toHaveAttribute('aria-describedby', /payer-error/);
+
+      await payerInput.focus();
+      await page.keyboard.press('Control+A');
+      await page.keyboard.type(A11Y_PAYER);
+      await page.keyboard.press('Tab');
+
+      const amountInput = page.getByPlaceholder('5000.00').first();
+      await amountInput.focus();
+      await page.keyboard.type('5000');
+      await page.keyboard.press('Tab');
+
+      const dueDateInput = page.getByLabel('Due date').first();
+      await dueDateInput.focus();
+      await dueDateInput.fill(futureDateInput(30));
+      await dueDateInput.blur();
+
+      const continueButton = page.getByRole('button', { name: /^continue$/i });
+      await expect(continueButton).toBeEnabled({ timeout: 10000 });
+      await continueButton.focus();
+      await page.keyboard.press('Enter');
+
+      await expect(
+        page.getByRole('status').filter({ hasText: /Step 2 of 3/i })
+      ).toBeVisible({ timeout: 10000 });
+
+      const stepTwoContinue = page.getByRole('button', { name: /^continue$/i });
+      await expect(stepTwoContinue).toBeEnabled({ timeout: 10000 });
+      await stepTwoContinue.focus();
+      await page.keyboard.press('Enter');
+
+      await expect(
+        page.getByRole('status').filter({ hasText: /Step 3 of 3/i })
+      ).toBeVisible({ timeout: 10000 });
+      await expect(page.getByText(/Review & Submit/i)).toBeVisible();
+      await expect(page.getByRole('button', { name: /submit invoice/i })).toBeVisible();
+    });
+
+    test('funding: keyboard user can open, inspect focus, and dismiss the funding dialog', async ({
+      page,
+    }) => {
+      await seedWalletConnectSession(page, A11Y_LP);
+      await installInvoiceRpcFixture(page, 'Pending');
+      await page.goto('/i/1', { waitUntil: 'domcontentloaded' });
+      await waitForHydration(page);
+
+      await expect(page.getByRole('heading', { name: 'Invoice #1' })).toBeVisible({
+        timeout: 15000,
+      });
+      await expect(
+        page.getByRole('status', { name: /Invoice status: Pending/i })
+      ).toBeVisible();
+
+      const fundButton = page.getByRole('button', { name: /^Fund$/i });
+      await expect(fundButton).toBeVisible({ timeout: 15000 });
+      await fundButton.focus();
+      await page.keyboard.press('Enter');
+
+      const dialog = page.getByRole('dialog', { name: /Fund Invoice #1/i });
+      await expect(dialog).toBeVisible({ timeout: 10000 });
+      await expect(dialog).toHaveAttribute('aria-modal', 'true');
+      await expect.poll(() => dialog.evaluate((el) => el.contains(document.activeElement))).toBe(
+        true
+      );
+      await expect(dialog.getByRole('button', { name: /approve/i })).toBeEnabled({
+        timeout: 15000,
+      });
+
+      await page.keyboard.press('Escape');
+      await expect(dialog).toBeHidden({ timeout: 5000 });
+      await expect(fundButton).toBeFocused();
+    });
+
+    test('settlement: keyboard user can open, inspect focus, and dismiss the settlement dialog', async ({
+      page,
+    }) => {
+      await seedWalletConnectSession(page, A11Y_PAYER);
+      await installInvoiceRpcFixture(page, 'Funded');
+      await page.goto('/i/1', { waitUntil: 'domcontentloaded' });
+      await waitForHydration(page);
+
+      await expect(page.getByRole('heading', { name: 'Invoice #1' })).toBeVisible({
+        timeout: 15000,
+      });
+      await expect(
+        page.getByRole('status', { name: /Invoice status: Funded/i })
+      ).toBeVisible();
+
+      const markPaidButton = page.getByRole('button', { name: /mark paid/i });
+      await expect(markPaidButton).toBeVisible({ timeout: 15000 });
+      await markPaidButton.focus();
+      await page.keyboard.press('Enter');
+
+      const dialog = page.getByRole('dialog', { name: /Mark Invoice as Paid/i });
+      await expect(dialog).toBeVisible({ timeout: 10000 });
+      await expect(dialog).toHaveAttribute('aria-modal', 'true');
+      await expect.poll(() => dialog.evaluate((el) => el.contains(document.activeElement))).toBe(
+        true
+      );
+      await expect(dialog.getByRole('button', { name: /confirm payment/i })).toBeVisible();
+
+      await page.keyboard.press('Escape');
+      await expect(dialog).toBeHidden({ timeout: 5000 });
+      await expect(markPaidButton).toBeFocused();
+    });
+
+    test('governance: keyboard user can change filters and gets associated form alerts', async ({
+      page,
+    }) => {
+      await page.goto('/governance', { waitUntil: 'domcontentloaded' });
+      await waitForHydration(page);
+
+      await expect(page.getByRole('heading', { name: 'Proposals' })).toBeVisible({
+        timeout: 15000,
+      });
+      const filterGroup = page.getByRole('group', { name: /filter proposals by status/i });
+      await expect(filterGroup).toBeVisible();
+
+      const activeFilter = filterGroup.getByRole('button', { name: /^Active/i });
+      const passedFilter = filterGroup.getByRole('button', { name: /^Passed/i });
+      await expect(activeFilter).toHaveAttribute('aria-pressed', 'true');
+      await passedFilter.focus();
+      await page.keyboard.press('Enter');
+      await expect(passedFilter).toHaveAttribute('aria-pressed', 'true');
+      await expect(activeFilter).toHaveAttribute('aria-pressed', 'false');
+
+      await page.goto('/governance/new', { waitUntil: 'domcontentloaded' });
+      await waitForHydration(page);
+      await expect(
+        page.getByRole('heading', { name: /Create New Governance Proposal/i })
+      ).toBeVisible({ timeout: 15000 });
+
+      const titleInput = page.getByPlaceholder(/Reduce Base Discount Rate/i);
+      await titleInput.focus();
+      await page.keyboard.press('Tab');
+
+      await expect(titleInput).toHaveAttribute('aria-invalid', 'true');
+      await expect(titleInput).toHaveAttribute('aria-describedby', 'title-error');
+      const titleError = page.locator('#title-error');
+      await expect(titleError).toBeVisible();
+      await expect(titleError).toHaveAttribute('role', 'alert');
     });
   });
 });

@@ -55,6 +55,24 @@ export default function NotificationBell() {
   const [announcement, setAnnouncement] = useState('');
   const [serviceUnavailable, setServiceUnavailable] = useState(false);
 
+  // Drop wallet-scoped UI state when the address changes or the session
+  // disconnects, so an open drawer, degraded marker, or unread announcement
+  // from a previous wallet never appears for the next wallet.
+  const walletScopeRef = useRef<string | null>(null);
+  const suppressUnreadAnnouncementRef = useRef(false);
+  const scopeKey = isConnected && address ? address : null;
+  useEffect(() => {
+    if (walletScopeRef.current === scopeKey) return;
+    const hadScope = walletScopeRef.current !== null;
+    walletScopeRef.current = scopeKey;
+    suppressUnreadAnnouncementRef.current = hadScope;
+    setOpen(false);
+    setServiceUnavailable(false);
+    setAnnouncement('');
+    setIsPulsing(false);
+    prevUnreadRef.current = unreadCount;
+  }, [scopeKey, unreadCount]);
+
   // The poll reads the latest read-state callbacks through refs. Depending on
   // them directly restarted polling, firing an extra request at the
   // notifications service, every time a notification was marked read, and let
@@ -67,6 +85,11 @@ export default function NotificationBell() {
   }, [isRead, setNotifications]);
 
   useEffect(() => {
+    if (suppressUnreadAnnouncementRef.current) {
+      suppressUnreadAnnouncementRef.current = false;
+      prevUnreadRef.current = unreadCount;
+      return;
+    }
     if (unreadCount > prevUnreadRef.current) {
       setIsPulsing(true);
 
@@ -90,7 +113,7 @@ export default function NotificationBell() {
   }, [unreadCount]);
 
   useEffect(() => {
-    if (!address) return;
+    if (!address || !isConnected) return;
 
     let active = true;
 
@@ -141,7 +164,7 @@ export default function NotificationBell() {
       active = false;
       window.clearInterval(interval);
     };
-  }, [address]);
+  }, [address, isConnected]);
 
   const handleOpen = () => {
     setOpen(true);
@@ -149,7 +172,7 @@ export default function NotificationBell() {
     if (unreadCount > 0) markAllAsRead();
   };
 
-  if (!isConnected) return null;
+  if (!isConnected || !address) return null;
 
   return (
     <div className="relative" data-tour="notifications-bell">

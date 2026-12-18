@@ -20,7 +20,7 @@ a hypothetical XSS scenario (defense-in-depth, complementing the CSP work in Iss
 | 8   | `watchlist_{walletAddress}`                                                                                             | `src/hooks/useWatchlist.ts`                                       | `WatchlistItem[]` — `{id, addedAt, lastKnownStatus?}`                                                              | Low — invoice IDs and timestamps only                          |
 | 9   | `iln:last-seen-version`                                                                                                 | `src/hooks/useWhatsNew.ts`                                        | `string` — app version label                                                                                       | Low                                                            |
 | 10  | `iln_lp_widget_layout_{userId}`                                                                                         | `src/hooks/useLPWidgetLayout.ts`                                  | `Widget[]` — `{id, label, visible, order}`                                                                         | Low — layout preferences only                                  |
-| 11  | `iln-lp-settings`                                                                                                       | `src/hooks/useLPSettings.ts`                                      | `{minReputation, notificationPreferences: {categories, inAppEnabled, emailEnabled, email}}`                        | **Sensitive** — contains `email` field                         |
+| 11  | `iln-lp-settings`                                                                                                       | `src/hooks/useLPSettings.ts`                                      | `{minReputation}` (legacy `notificationPreferences` ignored and stripped on read)                                   | Low — device-level risk threshold only                           |
 | 12  | `iln-sound-prefs`                                                                                                       | `src/hooks/useSoundNotifications.ts`                              | `{enabled, volume, muted}`                                                                                         | Low                                                            |
 | 13  | `iln_recent_commands`                                                                                                   | `src/hooks/useCommandPalette.ts`                                  | `string[]` — command IDs                                                                                           | Low                                                            |
 | 14  | `iln_export_columns_{prefix}`                                                                                           | `src/utils/exportColumns.ts`                                      | `string[]` — selected column keys                                                                                  | Low                                                            |
@@ -37,6 +37,7 @@ a hypothetical XSS scenario (defense-in-depth, complementing the CSP work in Iss
 | 25  | `theme`                                                                                                                 | `app/layout.tsx`                                                  | `"dark" \| "light"`                                                                                                | Low                                                            |
 | 26  | `iln_wallet_session`                                                                                                    | `src/utils/wallet-session-sync.ts`, `src/utils/walletStorage.ts`  | `{address, provider, network, updatedAt, tabId}` — cross-tab session intent (5m TTL)                               | Low-Medium — public wallet address, cleared on disconnect      |
 | 27  | `iln_pending_transactions_v1`                                                                                           | `src/lib/pending-transactions.ts`, `src/utils/walletStorage.ts`   | `PendingTransaction[]` — strict allowlist `{hash, label?, operationKey?, address?, createdAt, lastCheckedAt?, status}` (24h TTL) | Low-Medium — public tx hashes & operation labels; secrets/XDR/PII stripped (#1293) |
+| 28  | `iln-notification-preferences:{walletAddress}`                                                                          | `src/hooks/useLPSettings.ts`, `src/utils/notificationHelpers.ts`   | `{categories, inAppEnabled, emailEnabled, email}` — scoped to one connected wallet                                  | **Sensitive** — contains `email` field; never read without matching wallet |
 
 ---
 
@@ -98,19 +99,27 @@ introduced (#860).
 XSS is a privacy concern but not a security one. The CSP remains the primary
 defense.
 
-### 4. `iln-lp-settings` — LP notification email
+### 4. `iln-notification-preferences:{walletAddress}` — wallet-scoped notification email
 
 **Risk level: MEDIUM**
 
-The `notificationPreferences.email` field stores the user's email in plaintext.
+The `email` field stores the user's email in plaintext, but the record is scoped
+to one connected wallet address. `iln-lp-settings` now stores only the LP
+`minReputation` threshold; legacy global notification preferences are ignored
+and stripped on load.
 
-**Mitigation already present:**
+**Mitigations already present:**
 
-- Written only after the user enters their email in the LP settings panel.
-- Not wallet-scoped (persists across wallet switches).
+- Written only after a connected wallet updates preferences in the LP settings panel.
+- Unauthenticated or disconnected sessions get in-memory defaults and make no storage writes.
+- Preferences are only read when the connected wallet address matches the key; switching
+  wallets never applies the previous wallet's categories, email toggle, or email address.
+- Malformed records fall back to defaults instead of throwing or leaking fields.
 
 **Accepted risk:** Same as subscription email — privacy exposure, not credential
-leak. The email is already transmitted to the ILN backend for reminder delivery.
+leak. The email is already transmitted to the ILN backend for reminder delivery
+when enabled. The wallet-scoped record persists on disconnect but is not loaded
+until that exact wallet reconnects.
 
 ### 5. `iln_pending_transactions_v1` — unsettled pending transaction records (#1293)
 
@@ -172,10 +181,14 @@ The following sensitive categories are **never written to localStorage**:
 preferences, not session data):
 
 - `theme`, `freelancer_view_mode`, `iln-notification-subscriptions`,
-  `iln-lp-settings`, `iln-sound-prefs`, `iln-bookmarks`, `iln_recent_commands`,
+  `iln-lp-settings`, `iln-notification-preferences:{walletAddress}`,
+  `iln-sound-prefs`, `iln-bookmarks`, `iln_recent_commands`,
   `iln:last-seen-version`, `iln:dismissed-*`, `iln_invoice_reminders`,
   `iln_saved_invoice_filters`, `iln_lp_widget_layout_*`, `iln_table_config_*`,
   `iln_export_columns_*`, `iln_top_funders_30d`
+
+Wallet-scoped notification preferences are only read after the matching wallet
+reconnects, never in an unauthenticated session or for another wallet.
 
 This is intentional — these are cross-session UI preferences, not session-bound data.
 
@@ -183,12 +196,13 @@ This is intentional — these are cross-session UI preferences, not session-boun
 
 ## Conclusion
 
-All 25 localStorage keys store non-sensitive UI preferences, layout state, or
-public blockchain identifiers. The four keys flagged as sensitive (wallet address,
-email addresses, address-book nicknames) contain data that is either already
-public on-chain (wallet address) or voluntarily shared with the protocol backend
-(emails for reminders). **No private keys, session tokens, or signing credentials
-are ever persisted in localStorage.**
+All listed localStorage keys store non-sensitive UI preferences, layout state, or
+public blockchain identifiers, except the explicitly flagged sensitive keys
+(wallet address, email addresses, address-book nicknames). Those contain data
+that is either already public on-chain (wallet address) or voluntarily shared
+with the protocol backend (emails for reminders). Notification preferences are
+wallet-scoped and unauthenticated sessions never read or write them. **No private
+keys, session tokens, or signing credentials are ever persisted in localStorage.**
 
 The primary XSS mitigation remains the Content Security Policy (Issue #16). This
 audit confirms that even under a hypothetical XSS bypass, the attacker would gain
