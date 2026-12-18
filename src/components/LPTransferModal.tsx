@@ -96,7 +96,7 @@ async function buildTransferLPPositionTx(funder: string, invoiceId: bigint, newO
 
 export default function LPTransferModal({ invoice, onClose, onSuccess }: LPTransferModalProps) {
   const { address } = useWallet();
-  const { execute, loading, error: txError, signingModal } = useTransaction();
+  const { execute, loading, signingModal } = useTransaction();
   const initialTokenId = invoice.token ?? TESTNET_USDC_TOKEN_ID;
   const [recipient, setRecipient] = useState('');
   const [isDestinationConfirmed, setIsDestinationConfirmed] = useState(false);
@@ -153,11 +153,11 @@ export default function LPTransferModal({ invoice, onClose, onSuccess }: LPTrans
 
     try {
       const tx = await buildTransferLPPositionTx(address!, invoice.id, recipient.trim());
-      const txHash = await execute(
+      const txResult = await execute(
         tx,
         `Transfer ${formatTokenAmount(invoice.amount, selectedToken)} LP position #${invoice.id}`
       );
-      if (txHash) {
+      if (txResult.ok) {
         onSuccess(invoice, recipient.trim());
       }
     } catch (e: any) {
@@ -165,7 +165,7 @@ export default function LPTransferModal({ invoice, onClose, onSuccess }: LPTrans
     }
   };
 
-  const displayError = validationError ?? txError;
+  const displayError = validationError;
 
   return (
     <div

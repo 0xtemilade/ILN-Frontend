@@ -42,11 +42,29 @@ export interface ExecuteOptions {
   successMessage?: string;
 }
 
+/**
+ * Discriminated union returned by `execute` (#1528).
+ *
+ * On success `result` holds whatever the operation resolved to.
+ * On failure `error` is the user-facing message and `kind` names the failure
+ * category so callers can branch without re-reading hook state after an await.
+ */
+export type ExecuteResult<T> =
+  | { ok: true; result: T }
+  | { ok: false; error: string; kind: ExecuteFailureKind };
+
+export type ExecuteFailureKind =
+  | 'not-connected'
+  | 'wrong-network'
+  | 'cancelled'
+  | 'governance'
+  | 'contract';
+
 export interface UseTransactionResult {
   execute: <T = string>(
     txOrOperation: Transaction | TransactionOperation<T>,
     options?: string | ExecuteOptions
-  ) => Promise<T | null>;
+  ) => Promise<ExecuteResult<T>>;
   loading: boolean;
   error: string | null;
   success: boolean;
@@ -158,7 +176,7 @@ export function useTransaction(): UseTransactionResult {
     | ((
         txOrOperation: Transaction | TransactionOperation<any>,
         options?: string | ExecuteOptions
-      ) => Promise<any>)
+      ) => Promise<ExecuteResult<any>>)
     | null
   >(null);
 
@@ -214,16 +232,16 @@ export function useTransaction(): UseTransactionResult {
     async <T = string,>(
       txOrOperation: Transaction | TransactionOperation<T>,
       options?: string | ExecuteOptions
-    ): Promise<T | null> => {
+    ): Promise<ExecuteResult<T>> => {
       if (!isConnected || !address) {
         setError('Wallet not connected');
-        return null;
+        return { ok: false, error: 'Wallet not connected', kind: 'not-connected' };
       }
 
       // Ignore a second execute while one is in flight: re-submitting would
       // duplicate the on-chain action (#1143).
       if (inFlightRef.current || isInFlightLifecycleStatus(lifecycleRef.current)) {
-        return null;
+        return { ok: false, error: 'Transaction already in flight', kind: 'contract' };
       }
 
       // Wrong-network protection: block signing and explain required network before any mutation (#1145)
@@ -236,7 +254,7 @@ export function useTransaction(): UseTransactionResult {
           title: 'Wrong Network Blocked',
           message: msg,
         });
-        return null;
+        return { ok: false, error: msg, kind: 'wrong-network' };
       }
 
       const resolvedOptions = getOptions(options);
@@ -256,14 +274,14 @@ export function useTransaction(): UseTransactionResult {
       // If identical operation is already in flight, prevent duplicate signing/submission
       if (inFlightKeysRef.current.has(opKey)) {
         inFlightRef.current = false;
-        return null;
+        return { ok: false, error: 'Duplicate operation already in flight', kind: 'contract' };
       }
 
       // If already confirmed within 5 minutes, return confirmed result idempotently
       const cached = confirmedOperationsRef.current.get(opKey);
       if (cached && Date.now() - cached.timestamp < 5 * 60 * 1000) {
         inFlightRef.current = false;
-        return cached.result as T;
+        return { ok: true, result: cached.result as T };
       }
 
       inFlightKeysRef.current.add(opKey);
@@ -352,7 +370,7 @@ export function useTransaction(): UseTransactionResult {
         activeToastIdRef.current = null;
         queryClient.invalidateQueries();
         notifyTxSuccess();
-        return result;
+        return { ok: true, result };
       } catch (err: any) {
         const classification = classifyTransactionError(err);
 
@@ -375,7 +393,7 @@ export function useTransaction(): UseTransactionResult {
             message: 'Signature declined in wallet. No changes were made.',
           });
           activeToastIdRef.current = null;
-          return null;
+          return { ok: false, error: classification.message, kind: 'cancelled' };
         }
 
         // Wrong network: block signing safely until the wallet switches.
@@ -397,7 +415,7 @@ export function useTransaction(): UseTransactionResult {
             message: `${classification.message}. Switch your wallet to ${resolvedOptions.expectedAction ? 'the required' : 'the correct'} network, then try again. No changes were made.`,
           });
           activeToastIdRef.current = null;
-          return null;
+          return { ok: false, error: classification.message, kind: 'wrong-network' };
         }
 
         // Governance writes carry their own classification and remediation
@@ -436,7 +454,7 @@ export function useTransaction(): UseTransactionResult {
           });
 
           activeToastIdRef.current = null;
-          return null;
+          return { ok: false, error: err.remediation, kind: 'governance' };
         }
 
         const formattedErr = formatContractError(err);
@@ -496,7 +514,7 @@ export function useTransaction(): UseTransactionResult {
         });
 
         activeToastIdRef.current = null;
-        return null;
+        return { ok: false, error: formattedErr.userFriendlyMessage, kind: 'contract' };
       } finally {
         inFlightRef.current = false;
         inFlightKeysRef.current.delete(opKey);

@@ -24,7 +24,7 @@ import {
 
 export const DelegationPanel: React.FC = () => {
   const { address, isConnected, signTx } = useWallet();
-  const { execute, loading: txLoading, error: txError, signingModal } = useTransaction();
+  const { execute, loading: txLoading, signingModal } = useTransaction();
 
   const [delegateAddress, setDelegateAddress] = useState('');
   const [resolvedDelegate, setResolvedDelegate] = useState('');
@@ -173,11 +173,11 @@ export const DelegationPanel: React.FC = () => {
     if (!delegationWritable || !resolvedDelegate || isCycleDetected || !address) return;
 
     delegatingRef.current = true;
-    const success = await execute(
+    const result = await execute(
       async () => delegateVotingPower(resolvedDelegate, address, signTx),
       `Delegating votes to ${resolvedDelegate}`
     );
-    if (success) {
+    if (result.ok) {
       setCurrentDelegation(resolvedDelegate);
       setDelegateAddress('');
       setResolvedDelegate('');
@@ -189,11 +189,11 @@ export const DelegationPanel: React.FC = () => {
   const handleUndelegate = async () => {
     if (!delegationWritable || !address) return;
     delegatingRef.current = true;
-    const success = await execute(
+    const result = await execute(
       async () => delegateVotingPower(null, address, signTx),
       'Removing vote delegation'
     );
-    if (success) {
+    if (result.ok) {
       setCurrentDelegation(null);
     } else {
       delegatingRef.current = false;
@@ -408,15 +408,6 @@ export const DelegationPanel: React.FC = () => {
         )}
       </div>
 
-      {txError && (
-        <div
-          role="alert"
-          className="mt-4 p-3 bg-red-50 border border-red-100 rounded-xl text-red-700 text-xs flex items-center"
-        >
-          <AlertCircle className="w-4 h-4 mr-2" />
-          {txError}
-        </div>
-      )}
       {signingModal}
     </div>
   );

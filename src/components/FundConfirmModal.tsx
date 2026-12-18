@@ -35,7 +35,7 @@ export default function FundConfirmModal({
   payerScore,
 }: FundConfirmModalProps) {
   const { address } = useWallet();
-  const { execute, loading: txLoading, error: txError, signingModal } = useTransaction();
+  const { execute, loading: txLoading, signingModal } = useTransaction();
   const isApproving = txLoading; // or more specific state if needed
   const isFunding = txLoading;
   const { tokens, tokenMap, defaultToken } = useApprovedTokens();
@@ -151,12 +151,14 @@ export default function FundConfirmModal({
       }
     );
 
-    if (!result) {
-      trackFunnelStep('lp_funding', 'failed', {
-        step: 'approve',
-        reason: txError ?? 'Approval failed.',
-      });
-      setFundingError(txError ?? 'Approval failed.');
+    if (!result.ok) {
+      if (result.kind !== 'cancelled') {
+        trackFunnelStep('lp_funding', 'failed', {
+          step: 'approve',
+          reason: result.error,
+        });
+        setFundingError(result.error);
+      }
       return;
     }
 
@@ -201,18 +203,18 @@ export default function FundConfirmModal({
       }
     );
 
-    if (result) {
+    if (result.ok) {
       trackFunnelStep('lp_funding', 'completed', {
         token: selectedToken?.symbol || 'token',
         invoiceId: invoice.id.toString(),
       });
       onSuccess();
-    } else {
+    } else if (result.kind !== 'cancelled') {
       trackFunnelStep('lp_funding', 'failed', {
         step: 'fund',
-        reason: txError ?? 'Funding failed.',
+        reason: result.error,
       });
-      setFundingError(txError ?? 'An unknown error occurred');
+      setFundingError(result.error);
     }
   };
 

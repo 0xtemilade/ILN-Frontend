@@ -238,15 +238,15 @@ describe('FundConfirmModal (via LPDashboard)', () => {
       fireEvent.click(await screen.findByRole('button', { name: 'Fund' }));
       fireEvent.click(await screen.findByRole('button', { name: 'Fund Invoice' }));
 
-      // useTransaction surfaces the contract error in a toast; the modal falls
-      // back to its generic banner because the hook error is set asynchronously.
+      // useTransaction surfaces the contract error in a toast; the modal now
+      // shows the error returned directly from execute (no stale state).
       await waitFor(() =>
         expect(updateToast).toHaveBeenCalledWith(
           'toast-id',
           expect.objectContaining({ type: 'error' })
         )
       );
-      expect(await screen.findByText('An unknown error occurred')).toBeInTheDocument();
+      expect(await screen.findByText('Insufficient balance to complete the contract operation.')).toBeInTheDocument();
     });
   });
 
@@ -308,7 +308,7 @@ describe('FundConfirmModal (via LPDashboard)', () => {
       );
     });
 
-    it('shows the funding-error message when approval fails', async () => {
+    it('shows no funding error when approval is user-cancelled', async () => {
       buildApproveTokenTransaction.mockRejectedValue(new Error('User rejected tx'));
 
       render(<LPDashboard />);
@@ -322,9 +322,14 @@ describe('FundConfirmModal (via LPDashboard)', () => {
       );
       fireEvent.click(screen.getByRole('button', { name: 'Approve USDC' }));
 
-      await waitFor(() => {
-        expect(screen.getByText('Approval failed.')).toBeInTheDocument();
-      });
+      // User cancellation: the hook shows an info toast, the modal shows no error banner.
+      await waitFor(() =>
+        expect(updateToast).toHaveBeenCalledWith(
+          'toast-id',
+          expect.objectContaining({ type: 'info', title: 'Transaction cancelled' })
+        )
+      );
+      expect(screen.queryByText('Approval failed.')).not.toBeInTheDocument();
     });
   });
 

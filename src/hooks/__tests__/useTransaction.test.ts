@@ -36,11 +36,12 @@ describe('useTransaction', () => {
       signTx: vi.fn(),
     } as any);
     const { result } = renderHook(() => useTransaction());
-    let txHash: string | null = null;
+    let txResult: any;
     await act(async () => {
-      txHash = await result.current.execute(mockTx);
+      txResult = await result.current.execute(mockTx);
     });
-    expect(txHash).toBeNull();
+    expect(txResult.ok).toBe(false);
+    expect(txResult.kind).toBe('not-connected');
     expect(result.current.error).toBe('Wallet not connected');
   });
 
@@ -54,12 +55,13 @@ describe('useTransaction', () => {
     } as any);
 
     const { result } = renderHook(() => useTransaction());
-    let txHash: string | null = null;
+    let txResult: any;
     await act(async () => {
-      txHash = await result.current.execute(mockTx);
+      txResult = await result.current.execute(mockTx);
     });
 
-    expect(txHash).toBeNull();
+    expect(txResult.ok).toBe(false);
+    expect(txResult.kind).toBe('wrong-network');
     expect(result.current.error).toContain('Wrong network detected');
     expect(result.current.error).toContain('TESTNET');
     expect(mockAddToast).toHaveBeenCalledWith(
@@ -81,11 +83,12 @@ describe('useTransaction', () => {
     const validHash = 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855';
     vi.mocked(submitSignedTransaction).mockResolvedValue({ txHash: validHash } as any);
     const { result } = renderHook(() => useTransaction());
-    let txHash: string | null = null;
+    let txResult: any;
     await act(async () => {
-      txHash = await result.current.execute(mockTx);
+      txResult = await result.current.execute(mockTx);
     });
-    expect(txHash).toBe(validHash);
+    expect(txResult.ok).toBe(true);
+    expect(txResult.result).toBe(validHash);
     expect(result.current.error).toBeNull();
     expect(result.current.loading).toBe(false);
     expect(mockUpdateToast).toHaveBeenCalledWith(
@@ -106,11 +109,12 @@ describe('useTransaction', () => {
     } as any);
     vi.mocked(submitSignedTransaction).mockRejectedValue(new Error('tx rejected'));
     const { result } = renderHook(() => useTransaction());
-    let txHash: string | null = 'init';
+    let txResult: any;
     await act(async () => {
-      txHash = await result.current.execute(mockTx);
+      txResult = await result.current.execute(mockTx);
     });
-    expect(txHash).toBeNull();
+    expect(txResult.ok).toBe(false);
+    expect(txResult.kind).toBe('contract');
     expect(result.current.error).toBe('tx rejected');
     expect(result.current.loading).toBe(false);
   });
@@ -149,12 +153,13 @@ describe('useTransaction', () => {
     vi.mocked(submitSignedTransaction).mockRejectedValue(new Error('InvalidDiscountRate'));
     const { result } = renderHook(() => useTransaction());
 
-    let txHash: string | null = 'init';
+    let txResult: any;
     await act(async () => {
-      txHash = await result.current.execute(mockTx);
+      txResult = await result.current.execute(mockTx);
     });
 
-    expect(txHash).toBeNull();
+    expect(txResult.ok).toBe(false);
+    expect(txResult.kind).toBe('contract');
     expect(result.current.error).toBe('InvalidDiscountRate');
   });
 
@@ -194,8 +199,9 @@ describe('useTransaction', () => {
     });
 
     // The concurrent duplicate execution was blocked
-    expect(secondResult).toBeNull();
-    expect(firstResult).toBe('tx-first-success');
+    expect(secondResult.ok).toBe(false);
+    expect(firstResult.ok).toBe(true);
+    expect(firstResult.result).toBe('tx-first-success');
     expect(submitSignedTransaction).toHaveBeenCalledTimes(1);
   });
 
@@ -215,7 +221,8 @@ describe('useTransaction', () => {
     await act(async () => {
       firstResult = await result.current.execute(mockTx, { idempotencyKey: 'idem-key-1' });
     });
-    expect(firstResult).toBe('tx-cached-hash');
+    expect(firstResult.ok).toBe(true);
+    expect(firstResult.result).toBe('tx-cached-hash');
     expect(submitSignedTransaction).toHaveBeenCalledTimes(1);
 
     // Call again with same idempotencyKey
@@ -224,7 +231,8 @@ describe('useTransaction', () => {
       secondResult = await result.current.execute(mockTx, { idempotencyKey: 'idem-key-1' });
     });
 
-    expect(secondResult).toBe('tx-cached-hash');
+    expect(secondResult.ok).toBe(true);
+    expect(secondResult.result).toBe('tx-cached-hash');
     // submitSignedTransaction was not called a second time
     expect(submitSignedTransaction).toHaveBeenCalledTimes(1);
   });
@@ -280,7 +288,42 @@ describe('useTransaction', () => {
   });
 });
 
-describe('network mismatch protection across money-moving flows (#1286)', () => {
+describe('stale-closure regression (#1528)', () => {
+  it('two consecutive different failures each return their own error without reading hook state', async () => {
+    vi.mocked(useWallet).mockReturnValue({
+      isConnected: true,
+      address: 'GTEST',
+      networkMismatch: false,
+      signTx: vi.fn(),
+    } as any);
+
+    vi.mocked(submitSignedTransaction).mockRejectedValueOnce(
+      new Error('Approval failed: allowance too low')
+    );
+    const { result } = renderHook(() => useTransaction());
+
+    let first: any;
+    await act(async () => {
+      first = await result.current.execute(mockTx, { title: 'First failure' });
+    });
+    expect(first.ok).toBe(false);
+    expect(first.error).toMatch(/allowance too low/i);
+
+    vi.mocked(submitSignedTransaction).mockRejectedValueOnce(
+      new Error('Funding failed: low reputation score')
+    );
+
+    let second: any;
+    await act(async () => {
+      second = await result.current.execute(mockTx, { title: 'Second failure' });
+    });
+    expect(second.ok).toBe(false);
+    expect(second.error).toMatch(/low reputation score/i);
+
+    // Crucially the two errors are different — no stale state leakage.
+    expect(first.error).not.toBe(second.error);
+  });
+});
   const moneyMovingFlows = [
     {
       flow: 'funding',
@@ -333,7 +376,8 @@ describe('network mismatch protection across money-moving flows (#1286)', () => 
         outcome = await result.current.execute(useOperationFn ? operationSpy : mockTx, options);
       });
 
-      expect(outcome).toBeNull();
+      expect((outcome as any).ok).toBe(false);
+      expect((outcome as any).kind).toBe('wrong-network');
       expect(signTx).not.toHaveBeenCalled();
       expect(mockRequestPreview).not.toHaveBeenCalled();
       expect(operationSpy).not.toHaveBeenCalled();
@@ -378,7 +422,7 @@ describe('network mismatch protection across money-moving flows (#1286)', () => 
         title: 'Fund Invoice',
       });
     });
-    expect(blocked).toBeNull();
+    expect((blocked as any).ok).toBe(false);
     expect(submitSignedTransaction).not.toHaveBeenCalled();
 
     // User switches wallet to TESTNET and retries.
@@ -392,7 +436,8 @@ describe('network mismatch protection across money-moving flows (#1286)', () => 
         title: 'Fund Invoice',
       });
     });
-    expect(confirmed).toBe('settled-after-switch');
+    expect((confirmed as any).ok).toBe(true);
+    expect((confirmed as any).result).toBe('settled-after-switch');
     expect(result.current.lifecycleStatus).toBe('confirmed');
     expect(submitSignedTransaction).toHaveBeenCalledTimes(1);
   });
