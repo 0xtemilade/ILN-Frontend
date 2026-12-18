@@ -1,6 +1,47 @@
 # API routes reference
 
-This document summarizes the server routes in [app/api](../app/api) that are used by the frontend for reminders, authentication, disputes, feedback, and notification lookups.
+This document summarizes the server routes in [app/api](../app/api) that are used by the frontend for reminders, authentication, disputes, feedback, notification lookups, and indexer data.
+
+## `/api/indexer/[...path]`
+
+### `GET`
+
+The single browser-facing boundary to the upstream indexer. All indexer reads from UI components go through this route via `src/lib/indexer-client.ts`; no browser code contacts the indexer directly.
+
+- Path: `/api/indexer/<resource-path>` (e.g. `/api/indexer/invoices/7/events`, `/api/indexer/leaderboard`)
+- The resource path is validated against an explicit allow-list inside `src/lib/indexer/server.ts`. Requests for unknown resources are rejected with `404` before any upstream call.
+- Credentials (`INDEXER_URL`, `INDEXER_API_KEY`) are read from server-only environment variables and are never exposed to the client.
+- Response envelope on success:
+  ```json
+  {
+    "ok": true,
+    "resource": "<resource-name>",
+    "data": [...],
+    "meta": {
+      "apiVersion": "1.3.0",
+      "droppedRecords": 0,
+      "freshness": { "lastIndexedLedger": 51234567, "lastIndexedAt": "...", "staleAfterMs": 300000 }
+    }
+  }
+  ```
+- Response envelope on error:
+  ```json
+  { "ok": false, "error": { "code": "<code>", "message": "<message>" } }
+  ```
+- Auth requirement: none (the route authenticates upstream on the caller's behalf using server-side credentials).
+- Rate limit: 60 requests per minute per client IP.
+- All responses carry `Cache-Control: no-store`.
+- Error codes: `unknown_resource` (404), `rate_limited` (429), `not_configured` (503), `unauthorized` / `forbidden` (502), `timeout` (504), `network` / `upstream` (502), `schema` / `version_mismatch` / `bad_request` (502).
+
+> **Note:** The legacy `GET /api/indexer?path=` endpoint was removed in #1400 due to a path-traversal
+> vulnerability. It now returns `410 Gone`. All clients must use `/api/indexer/<resource>` instead.
+
+Example curl:
+
+```bash
+curl "http://localhost:3000/api/indexer/leaderboard"
+curl "http://localhost:3000/api/indexer/invoices/7/events"
+```
 
 ## `/api/reminders`
 

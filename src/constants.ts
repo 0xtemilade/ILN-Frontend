@@ -72,17 +72,11 @@ export const INDEXER_DEFAULT_TIMEOUT_MS = 10_000;
 /**
  * Maximum retry attempts for transient indexer failures (#1108).
  */
-export const INDEXER_API_URL =
-  process.env.NEXT_PUBLIC_INDEXER_API_URL || 'https://api.iln.example.com';
 export const INDEXER_DEFAULT_RETRIES = 2;
 
 /**
  * Base backoff in milliseconds for exponential retry (#1108).
  */
-export const INDEXER_SERVER_URL =
-  process.env.INDEXER_URL ||
-  process.env.NEXT_PUBLIC_INDEXER_API_URL ||
-  'https://api.iln.example.com';
 export const INDEXER_DEFAULT_BACKOFF_MS = 300;
 
 /**
