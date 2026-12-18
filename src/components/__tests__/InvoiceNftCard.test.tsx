@@ -81,7 +81,7 @@ describe('InvoiceNftCard', () => {
     expect(screen.getByText('Invoice NFT')).toBeInTheDocument();
     expect(screen.getByText('Token ID')).toBeInTheDocument();
     expect(screen.getByText('42')).toBeInTheDocument();
-    expect(screen.getByText('Transfer History')).toBeInTheDocument();
+    expect(screen.getByText('Transfer History (best-effort)')).toBeInTheDocument();
     expect(screen.getByText('Your NFT claim receipt')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'View tx' })).toBeInTheDocument();
   });

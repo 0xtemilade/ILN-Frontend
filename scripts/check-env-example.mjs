@@ -207,10 +207,6 @@ export const CONFIG_DIFF_SPEC = {
       expected: 'native-xlm',
       description: 'Native XLM asset identifier is network-agnostic',
     },
-    NEXT_PUBLIC_NFT_METADATA_METHOD: {
-      expected: 'token_uri',
-      description: 'Soroban NFT contract method interface name',
-    },
   },
 
   // Security restrictions and forbidden values in production

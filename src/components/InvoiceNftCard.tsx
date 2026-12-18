@@ -217,7 +217,7 @@ function NftBody({
           </dl>
 
           <div className="mt-6">
-            <h3 className="text-sm font-bold text-on-surface">Transfer History</h3>
+            <h3 className="text-sm font-bold text-on-surface">Transfer History (best-effort)</h3>
             {state.transfers.length === 0 ? (
               <p className="mt-2 text-sm text-on-surface-variant">No transfer history found yet.</p>
             ) : (

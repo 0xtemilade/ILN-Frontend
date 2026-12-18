@@ -158,15 +158,14 @@ The checked-in example ships with safe Stellar Testnet defaults, so local UI dev
 <details>
 <summary><b>Feature flags</b></summary>
 
-| Variable                             | Default     | Description                                                       |
-| ------------------------------------ | ----------- | ----------------------------------------------------------------- |
-| `NEXT_PUBLIC_INSURANCE_POOL_ENABLED` | `false`     | Enables the liquidity insurance pool UI.                          |
-| `NEXT_PUBLIC_ORACLE_ENABLED`         | `false`     | Displays oracle price-feed verification badges.                   |
-| `NEXT_PUBLIC_NFT_ENABLED`            | `false`     | Enables Soroban Invoice NFT metadata display.                     |
-| `NEXT_PUBLIC_NFT_CONTRACT_ID`        | _(unset)_   | Overrides the NFT contract ID (defaults to the main contract ID). |
-| `NEXT_PUBLIC_NFT_METADATA_METHOD`    | `token_uri` | Contract method used to resolve NFT metadata.                     |
-| `NEXT_PUBLIC_NFT_EVENT_HINTS`        | _(unset)_   | Optional event-name hints for NFT event parsing.                  |
-| `NEXT_PUBLIC_API_MOCKING`            | `disabled`  | Set to `enabled` to start MSW mocks in local development.         |
+| Variable                             | Default    | Description                                                       |
+| ------------------------------------ | ---------- | ----------------------------------------------------------------- |
+| `NEXT_PUBLIC_INSURANCE_POOL_ENABLED` | `false`    | Enables the liquidity insurance pool UI.                          |
+| `NEXT_PUBLIC_ORACLE_ENABLED`         | `false`    | Displays oracle price-feed verification badges.                   |
+| `NEXT_PUBLIC_NFT_ENABLED`            | `false`    | Enables Soroban Invoice NFT metadata display.                     |
+| `NEXT_PUBLIC_NFT_CONTRACT_ID`        | _(unset)_  | Overrides the NFT contract ID (defaults to the main contract ID). |
+| `NEXT_PUBLIC_NFT_EVENT_HINTS`        | _(unset)_  | Optional event-name hints for NFT event parsing.                  |
+| `NEXT_PUBLIC_API_MOCKING`            | `disabled` | Set to `enabled` to start MSW mocks in local development.         |
 
 See [docs/feature-flags.md](docs/feature-flags.md) for the full reference, including where each flag is read.
 
