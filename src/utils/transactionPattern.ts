@@ -1,4 +1,5 @@
 import type { DecodedTransaction } from './decodeTransaction';
+import type { TokenConfig } from './formatTokenAmount';
 
 export type ExpectedTransactionAction =
   | 'approve'
@@ -12,8 +13,33 @@ export type ExpectedTransactionAction =
   | 'submit_invoice'
   | 'veto_proposal';
 
+export type TransactionArgumentSemanticKind =
+  | 'account'
+  | 'invoiceId'
+  | 'tokenAmount'
+  | 'bps'
+  | 'timestamp'
+  | 'hash'
+  | 'text'
+  | 'number'
+  | 'boolean'
+  | 'other';
+
+export interface TransactionArgumentSchema {
+  name: string;
+  kind: TransactionArgumentSemanticKind;
+  tokenArgIndex?: number;
+  invoiceToken?: boolean;
+}
+
+export interface TransactionPreviewContext {
+  walletAddress?: string;
+  invoiceToken?: TokenConfig;
+}
+
 interface TransactionShape {
   argumentTypeVariants: string[][];
+  argumentSchemas: TransactionArgumentSchema[][];
   functionName: ExpectedTransactionAction;
 }
 
@@ -21,30 +47,108 @@ const EXPECTED_TRANSACTION_SHAPES: Record<ExpectedTransactionAction, Transaction
   approve: {
     functionName: 'approve',
     argumentTypeVariants: [['address', 'address', 'i128', 'u32']],
+    argumentSchemas: [
+      [
+        { name: 'Owner', kind: 'account' },
+        { name: 'Spender', kind: 'account' },
+        { name: 'Allowance', kind: 'tokenAmount', invoiceToken: true },
+        { name: 'Expiration', kind: 'timestamp' },
+      ],
+    ],
   },
-  cancel_invoice: { functionName: 'cancel_invoice', argumentTypeVariants: [['u64']] },
-  cast_vote: { functionName: 'cast_vote', argumentTypeVariants: [['address', 'u64', 'u32']] },
+  cancel_invoice: {
+    functionName: 'cancel_invoice',
+    argumentTypeVariants: [['u64']],
+    argumentSchemas: [[{ name: 'Invoice ID', kind: 'invoiceId' }]],
+  },
+  cast_vote: {
+    functionName: 'cast_vote',
+    argumentTypeVariants: [['address', 'u64', 'u32']],
+    argumentSchemas: [
+      [
+        { name: 'Voter', kind: 'account' },
+        { name: 'Proposal ID', kind: 'number' },
+        { name: 'Vote choice', kind: 'number' },
+      ],
+    ],
+  },
   // Governance mutations (#1044, #1045). Listing them here means the signing
   // preview validates a governance payload against its expected shape before
   // the user approves it, the same as the invoice actions.
   create_proposal: {
     functionName: 'create_proposal',
     argumentTypeVariants: [['address', 'u32', 'string', 'string', 'string']],
+    argumentSchemas: [
+      [
+        { name: 'Proposer', kind: 'account' },
+        { name: 'Proposal type', kind: 'number' },
+        { name: 'Title', kind: 'text' },
+        { name: 'Description', kind: 'text' },
+        { name: 'Execution parameters', kind: 'text' },
+      ],
+    ],
   },
   execute_proposal: {
     functionName: 'execute_proposal',
     argumentTypeVariants: [['address', 'u64']],
+    argumentSchemas: [
+      [
+        { name: 'Executor', kind: 'account' },
+        { name: 'Proposal ID', kind: 'number' },
+      ],
+    ],
   },
   veto_proposal: {
     functionName: 'veto_proposal',
     argumentTypeVariants: [['address', 'u64', 'string']],
+    argumentSchemas: [
+      [
+        { name: 'Voter', kind: 'account' },
+        { name: 'Proposal ID', kind: 'number' },
+        { name: 'Reason', kind: 'text' },
+      ],
+    ],
   },
-  dispute_invoice: { functionName: 'dispute_invoice', argumentTypeVariants: [['u64', 'string']] },
+  dispute_invoice: {
+    functionName: 'dispute_invoice',
+    argumentTypeVariants: [['u64', 'string']],
+    argumentSchemas: [
+      [
+        { name: 'Invoice ID', kind: 'invoiceId' },
+        { name: 'Reason hash', kind: 'hash' },
+      ],
+    ],
+  },
   fund_invoice: {
     functionName: 'fund_invoice',
-    argumentTypeVariants: [['address', 'u64', 'i128']],
+    argumentTypeVariants: [
+      ['address', 'u64', 'i128'],
+      ['address', 'u64', 'i128', 'bool'],
+    ],
+    argumentSchemas: [
+      [
+        { name: 'Funder', kind: 'account' },
+        { name: 'Invoice ID', kind: 'invoiceId' },
+        { name: 'Amount', kind: 'tokenAmount', invoiceToken: true },
+      ],
+      [
+        { name: 'Funder', kind: 'account' },
+        { name: 'Invoice ID', kind: 'invoiceId' },
+        { name: 'Amount', kind: 'tokenAmount', invoiceToken: true },
+        { name: 'Oracle verification', kind: 'boolean' },
+      ],
+    ],
   },
-  mark_paid: { functionName: 'mark_paid', argumentTypeVariants: [['u64', 'i128']] },
+  mark_paid: {
+    functionName: 'mark_paid',
+    argumentTypeVariants: [['u64', 'i128']],
+    argumentSchemas: [
+      [
+        { name: 'Invoice ID', kind: 'invoiceId' },
+        { name: 'Paid amount', kind: 'tokenAmount', invoiceToken: true },
+      ],
+    ],
+  },
   submit_invoice: {
     functionName: 'submit_invoice',
     argumentTypeVariants: [
@@ -52,8 +156,49 @@ const EXPECTED_TRANSACTION_SHAPES: Record<ExpectedTransactionAction, Transaction
       ['address', 'address', 'i128', 'u64', 'u32', 'address'],
       ['address', 'address', 'i128', 'u64', 'u32', 'address', 'string'],
     ],
+    argumentSchemas: [
+      [
+        { name: 'Freelancer', kind: 'account' },
+        { name: 'Payer', kind: 'account' },
+        { name: 'Amount', kind: 'tokenAmount', tokenArgIndex: 5 },
+        { name: 'Due date', kind: 'timestamp' },
+        { name: 'Discount rate', kind: 'bps' },
+      ],
+      [
+        { name: 'Freelancer', kind: 'account' },
+        { name: 'Payer', kind: 'account' },
+        { name: 'Amount', kind: 'tokenAmount', tokenArgIndex: 5 },
+        { name: 'Due date', kind: 'timestamp' },
+        { name: 'Discount rate', kind: 'bps' },
+        { name: 'Token', kind: 'account' },
+      ],
+      [
+        { name: 'Freelancer', kind: 'account' },
+        { name: 'Payer', kind: 'account' },
+        { name: 'Amount', kind: 'tokenAmount', tokenArgIndex: 5 },
+        { name: 'Due date', kind: 'timestamp' },
+        { name: 'Discount rate', kind: 'bps' },
+        { name: 'Token', kind: 'account' },
+        { name: 'Referral code', kind: 'text' },
+      ],
+    ],
   },
 };
+
+export function getTransactionArgumentSchemas(
+  action: ExpectedTransactionAction,
+  argumentCount?: number
+): readonly TransactionArgumentSchema[] {
+  const shape = EXPECTED_TRANSACTION_SHAPES[action];
+  if (!shape) return [];
+
+  const variantIndex =
+    argumentCount === undefined
+      ? 0
+      : shape.argumentTypeVariants.findIndex((types) => types.length === argumentCount);
+
+  return variantIndex >= 0 ? shape.argumentSchemas[variantIndex] ?? [] : [];
+}
 
 /**
  * Returns human-readable discrepancies between the UI action and the decoded XDR (#1291).

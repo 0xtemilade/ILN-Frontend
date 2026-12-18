@@ -157,6 +157,11 @@ export default function InvoiceDetailPage({ params }: { params: Promise<{ id: st
                   <MarkPaidButton
                     invoice={invoice}
                     walletAddress={address}
+                    invoiceToken={
+                      tokenMap.get(invoice.token ?? defaultToken?.contractId ?? '') ??
+                      defaultToken ??
+                      undefined
+                    }
                     onPaid={(paid) => setInvoice(paid)}
                   />
                   {invoice.status === 'Funded' &&

@@ -386,6 +386,7 @@ export default function SubmitInvoiceForm({ initialValues, prefillId }: SubmitIn
         }),
       {
         expectedAction: 'submit_invoice',
+        invoiceToken: selectedToken,
         title: 'Submitting invoice to Stellar testnet...',
         pendingMessage: 'Waiting for wallet signature...',
         successTitle: 'Invoice submitted',

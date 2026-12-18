@@ -6,6 +6,7 @@ import {
   executeReadyProposals,
 } from '../admin-health';
 import { GOVERNANCE_ADMIN_ADDRESS } from '@/constants';
+import { GovernanceTxError } from '@/lib/governance-tx';
 
 const getAllInvoicesMock = vi.fn();
 const getNativeXlmBalanceMock = vi.fn();
@@ -15,9 +16,11 @@ vi.mock('@/utils/soroban', () => ({
 }));
 
 const fetchProposalsMock = vi.fn();
+const fetchProposalMock = vi.fn();
 const executeProposalMock = vi.fn();
 vi.mock('@/utils/governance', () => ({
   fetchProposals: (...args: unknown[]) => fetchProposalsMock(...args),
+  fetchProposal: (...args: unknown[]) => fetchProposalMock(...args),
   executeProposal: (...args: unknown[]) => executeProposalMock(...args),
 }));
 
@@ -96,18 +99,102 @@ describe('setProtocolPaused / fetchProtocolHealth interplay', () => {
 });
 
 describe('executeReadyProposals', () => {
-  it('executes every proposal and returns their results', async () => {
-    executeProposalMock.mockImplementation(async (id: number) => ({ id, txHash: `tx-${id}` }));
+  beforeEach(() => {
+    executeProposalMock.mockReset();
+    fetchProposalMock.mockReset();
+  });
+
+  it('executes proposals sequentially without overlapping calls', async () => {
+    let active = 0;
+    let maxActive = 0;
+    executeProposalMock.mockImplementation(async (id: number) => {
+      active += 1;
+      maxActive = Math.max(maxActive, active);
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      active -= 1;
+      return `tx-${id}`;
+    });
+    const proposals = [{ id: 1 }, { id: 2 }, { id: 3 }] as any;
+
+    await executeReadyProposals(proposals, GOVERNANCE_ADMIN_ADDRESS, vi.fn());
+
+    expect(maxActive).toBe(1);
+    expect(executeProposalMock.mock.calls.map(([id]) => id)).toEqual([1, 2, 3]);
+  });
+
+  it('reports partial success and per-proposal failures', async () => {
+    executeProposalMock
+      .mockResolvedValueOnce('tx-1')
+      .mockRejectedValueOnce(new Error('simulation failed'))
+      .mockResolvedValueOnce('tx-3');
     const proposals = [
       { id: 1, status: 'Passed' },
       { id: 2, status: 'Passed' },
+      { id: 3, status: 'Passed' },
     ] as any;
 
     const results = await executeReadyProposals(proposals, GOVERNANCE_ADMIN_ADDRESS, vi.fn());
     expect(results).toEqual([
-      { id: 1, txHash: 'tx-1' },
-      { id: 2, txHash: 'tx-2' },
+      { status: 'executed', proposalId: 1, txHash: 'tx-1' },
+      { status: 'failed', proposalId: 2, reason: 'simulation failed' },
+      { status: 'executed', proposalId: 3, txHash: 'tx-3' },
     ]);
-    expect(executeProposalMock).toHaveBeenCalledTimes(2);
+    expect(executeProposalMock).toHaveBeenCalledTimes(3);
+  });
+
+  it('stops after a wallet rejection and skips remaining proposals', async () => {
+    executeProposalMock
+      .mockResolvedValueOnce('tx-1')
+      .mockRejectedValueOnce(
+        new GovernanceTxError({
+          code: 'USER_REJECTED',
+          phase: 'signing',
+          message: 'USER_REJECTED',
+          remediation: 'Signature declined in wallet.',
+        })
+      );
+    const proposals = [{ id: 1 }, { id: 2 }, { id: 3 }] as any;
+
+    const results = await executeReadyProposals(proposals, GOVERNANCE_ADMIN_ADDRESS, vi.fn());
+
+    expect(results).toEqual([
+      { status: 'executed', proposalId: 1, txHash: 'tx-1' },
+      {
+        status: 'failed',
+        proposalId: 2,
+        reason: 'Signature declined in wallet.',
+      },
+      {
+        status: 'skipped',
+        proposalId: 3,
+        reason: 'Stopped after the wallet rejected the transaction.',
+      },
+    ]);
+    expect(executeProposalMock.mock.calls.map(([id]) => id)).toEqual([1, 2]);
+  });
+
+  it('skips stale proposals with a reason', async () => {
+    executeProposalMock.mockRejectedValue(
+      new GovernanceTxError({
+        code: 'PROPOSAL_NOT_EXECUTABLE',
+        phase: 'preflight',
+        message: 'PROPOSAL_NOT_EXECUTABLE',
+        remediation: 'Proposal is no longer executable.',
+      })
+    );
+
+    const results = await executeReadyProposals(
+      [{ id: 7 } as any],
+      GOVERNANCE_ADMIN_ADDRESS,
+      vi.fn()
+    );
+
+    expect(results).toEqual([
+      {
+        status: 'skipped',
+        proposalId: 7,
+        reason: 'Proposal is no longer executable.',
+      },
+    ]);
   });
 });

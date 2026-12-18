@@ -3,7 +3,10 @@
 import { useState, useCallback, useRef, useEffect } from 'react';
 import TransactionPreviewModal from '@/components/TransactionPreviewModal';
 import { decodeTransactionXdr, type DecodedTransaction } from '@/utils/decodeTransaction';
-import type { ExpectedTransactionAction } from '@/utils/transactionPattern';
+import type {
+  ExpectedTransactionAction,
+  TransactionPreviewContext,
+} from '@/utils/transactionPattern';
 
 type ResolveFn = () => void;
 type RejectFn = (error: Error) => void;
@@ -13,11 +16,16 @@ interface PreviewState {
   decoded: DecodedTransaction | null;
   rawXdr: string;
   expectedAction?: ExpectedTransactionAction;
+  previewContext?: TransactionPreviewContext;
 }
 
 interface UseTransactionPreviewReturn {
   previewModal: React.ReactNode;
-  requestPreview: (txXdr: string, expectedAction?: ExpectedTransactionAction) => Promise<boolean>;
+  requestPreview: (
+    txXdr: string,
+    expectedAction?: ExpectedTransactionAction,
+    previewContext?: TransactionPreviewContext
+  ) => Promise<boolean>;
 }
 
 /**
@@ -91,7 +99,11 @@ export function useTransactionPreview(): UseTransactionPreviewReturn {
   }, [restoreFocus]);
 
   const requestPreview = useCallback(
-    (txXdr: string, expectedAction?: ExpectedTransactionAction): Promise<boolean> => {
+    (
+      txXdr: string,
+      expectedAction?: ExpectedTransactionAction,
+      previewContext?: TransactionPreviewContext
+    ): Promise<boolean> => {
       if (!txXdr || !txXdr.trim()) {
         return Promise.reject(new Error('Transaction payload (XDR) is required for preview.'));
       }
@@ -116,6 +128,7 @@ export function useTransactionPreview(): UseTransactionPreviewReturn {
           isOpen: true,
           decoded,
           expectedAction,
+          previewContext,
           rawXdr: txXdr,
         });
       });
@@ -128,6 +141,7 @@ export function useTransactionPreview(): UseTransactionPreviewReturn {
       decoded={preview.decoded}
       expectedAction={preview.expectedAction}
       rawXdr={preview.rawXdr}
+      previewContext={preview.previewContext}
       onConfirm={handleConfirm}
       onCancel={handleCancel}
     />

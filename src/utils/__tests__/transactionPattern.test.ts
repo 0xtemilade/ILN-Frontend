@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import type { DecodedTransaction } from '../decodeTransaction';
-import { findTransactionPatternMismatches } from '../transactionPattern';
+import {
+  findTransactionPatternMismatches,
+  getTransactionArgumentSchemas,
+  type ExpectedTransactionAction,
+} from '../transactionPattern';
 
 const fundTransaction: DecodedTransaction = {
   sourceAccount: 'GTEST',
@@ -24,6 +28,35 @@ const fundTransaction: DecodedTransaction = {
 describe('findTransactionPatternMismatches', () => {
   it('accepts a legitimate transaction for the UI action that initiated it', () => {
     expect(findTransactionPatternMismatches(fundTransaction, 'fund_invoice')).toEqual([]);
+  });
+
+  describe('transaction argument schemas', () => {
+    it.each<ExpectedTransactionAction>([
+      'approve',
+      'cancel_invoice',
+      'cast_vote',
+      'create_proposal',
+      'execute_proposal',
+      'dispute_invoice',
+      'fund_invoice',
+      'mark_paid',
+      'submit_invoice',
+      'veto_proposal',
+    ])('declares human names for every %s argument variant', (action) => {
+      const shape = getTransactionArgumentSchemas(action);
+      expect(shape.length).toBeGreaterThan(0);
+      expect(shape.every((argument) => argument.name.length > 0)).toBe(true);
+    });
+
+    it('maps submit invoice amount, due date and discount rate semantically', () => {
+      expect(getTransactionArgumentSchemas('submit_invoice', 7)).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ name: 'Amount', kind: 'tokenAmount', tokenArgIndex: 5 }),
+          expect.objectContaining({ name: 'Due date', kind: 'timestamp' }),
+          expect.objectContaining({ name: 'Discount rate', kind: 'bps' }),
+        ])
+      );
+    });
   });
 
   it('flags a payload that does not match the action that initiated it', () => {

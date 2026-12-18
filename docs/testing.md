@@ -64,6 +64,21 @@ pnpm run storybook
 
 Use Chromatic in CI for visual regression review on the main branch and release branches.
 
+Transaction signing lifecycle stories are kept alongside their components so safety-critical
+states are reviewed in Chromatic:
+
+- `TransactionPreviewModal` — clean, mismatch, and undecodable payload states.
+- `SigningModal` — the explicit signing gate and confirm/cancel interaction.
+- `Toast` — pending, success with explorer link, cancelled, wrong-network, failed-with-retry,
+  and unknown-outcome states.
+- `TransactionErrorToast` — basic error, remediation, and technical-detail states.
+
+Each lifecycle story has a Storybook interaction test. Run the same project locally with:
+
+```bash
+pnpm build-storybook && pnpm test -- --project storybook
+```
+
 ## MSW and fixtures
 
 The app already uses Mock Service Worker to stub network traffic in local tests and browser-based development. The handlers live in [src/mocks/handlers.ts](../src/mocks/handlers.ts), and the fixture data is stored under [src/mocks/fixtures](../src/mocks/fixtures). When adding a new test that depends on an API response:
