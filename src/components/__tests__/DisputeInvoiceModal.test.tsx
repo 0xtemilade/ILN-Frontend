@@ -31,6 +31,8 @@ vi.mock('@/hooks/useTransaction', () => ({
 
 vi.mock('@/utils/soroban', () => ({
   disputeInvoice: (...args: unknown[]) => mockDisputeInvoice(...args),
+  InvoiceStateChangedError: class InvoiceStateChangedError extends Error {},
+  preflightInvoiceState: vi.fn(async (inv: unknown) => inv),
 }));
 
 vi.mock('@/utils/evidence', () => ({

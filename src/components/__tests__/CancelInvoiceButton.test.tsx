@@ -36,6 +36,8 @@ vi.mock('@/hooks/useTransaction', () => ({
 vi.mock('@/utils/soroban', () => ({
   cancelInvoice: (...args: unknown[]) => cancelInvoiceMock(...args),
   getInvoice: (...args: unknown[]) => getInvoiceMock(...args),
+  InvoiceStateChangedError: class InvoiceStateChangedError extends Error {},
+  preflightInvoiceState: vi.fn(async (inv: { id: bigint }) => getInvoiceMock(inv.id)),
 }));
 
 describe('CancelInvoiceButton', () => {

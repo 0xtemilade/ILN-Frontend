@@ -2,7 +2,14 @@
 
 import { use, useEffect, useState, useCallback } from 'react';
 import Link from 'next/link';
-import { getInvoice, markPaid, submitSignedTransaction, type Invoice } from '@/utils/soroban';
+import {
+  getInvoice,
+  InvoiceStateChangedError,
+  markPaid,
+  preflightInvoiceState,
+  submitSignedTransaction,
+  type Invoice,
+} from '@/utils/soroban';
 import { formatAddress } from '@/utils/format';
 import { formatUsdcFromStroops } from '@/utils/invoiceSubmission';
 import { useWallet } from '@/context/WalletContext';
@@ -55,6 +62,7 @@ export default function PayInvoicePage({ params }: { params: Promise<{ id: strin
     });
 
     try {
+      await preflightInvoiceState(invoice);
       const tx = await markPaid(address, invoiceId, amount);
       updateToast(toastId, { message: 'Transaction prepared. Signing...' });
 
@@ -72,9 +80,13 @@ export default function PayInvoicePage({ params }: { params: Promise<{ id: strin
       fetchInvoice();
     } catch (err: any) {
       console.error(err);
+      if (err instanceof InvoiceStateChangedError) {
+        setIsPaymentModalOpen(false);
+        void fetchInvoice();
+      }
       updateToast(toastId, {
         type: 'error',
-        title: 'Payment Failed',
+        title: err instanceof InvoiceStateChangedError ? 'Invoice changed' : 'Payment Failed',
         message: err.message || 'An unexpected error occurred during payment.',
       });
     } finally {

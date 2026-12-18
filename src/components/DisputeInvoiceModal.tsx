@@ -5,7 +5,12 @@ import { useWallet } from '@/context/WalletContext';
 import { useToast } from '@/context/ToastContext';
 import { useTransaction } from '@/hooks/useTransaction';
 import { useFocusTrap } from '@/hooks/useFocusTrap';
-import { disputeInvoice, Invoice } from '@/utils/soroban';
+import {
+  disputeInvoice,
+  Invoice,
+  InvoiceStateChangedError,
+  preflightInvoiceState,
+} from '@/utils/soroban';
 import { hashEvidence } from '@/utils/evidence';
 
 interface DisputeInvoiceModalProps {
@@ -34,6 +39,7 @@ export default function DisputeInvoiceModal({
     addToast({ type: 'pending', title: 'Submitting dispute...' });
 
     try {
+      await preflightInvoiceState(invoice);
       const tx = await disputeInvoice(address, invoice.id, reasonHash);
       const txHash = await execute(tx, {
         expectedAction: 'dispute_invoice',
@@ -50,9 +56,12 @@ export default function DisputeInvoiceModal({
         onClose();
       }
     } catch (err) {
+      if (err instanceof InvoiceStateChangedError) {
+        onSuccess();
+      }
       addToast({
         type: 'error',
-        title: 'Dispute failed',
+        title: err instanceof InvoiceStateChangedError ? 'Invoice changed' : 'Dispute failed',
         message: err instanceof Error ? err.message : 'Unknown error',
       });
     }

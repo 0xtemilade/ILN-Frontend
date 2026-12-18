@@ -9,6 +9,8 @@ import {
   fundInvoice,
   getTokenAllowance,
   Invoice,
+  InvoiceStateChangedError,
+  preflightInvoiceState,
   submitSignedTransaction,
 } from '@/utils/soroban';
 import { formatTokenAmount, calculateYield } from '@/utils/format';
@@ -172,9 +174,22 @@ export default function FundConfirmModal({
       invoiceId: invoice.id.toString(),
     });
 
+    let preflightedInvoice: Invoice;
+    try {
+      preflightedInvoice = await preflightInvoiceState(invoice);
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Failed to verify invoice state.';
+      trackFunnelStep('lp_funding', 'failed', { step: 'preflight', reason: message });
+      setFundingError(message);
+      if (err instanceof InvoiceStateChangedError) {
+        onSuccess();
+      }
+      return;
+    }
+
     const result = await execute(
       async (signTx) => {
-        const tx = await fundInvoice(address, invoice.id);
+        const tx = await fundInvoice(address, invoice.id, { preflightedInvoice });
         return submitSignedTransaction({ tx, signTx });
       },
       {
