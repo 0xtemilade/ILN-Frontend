@@ -69,6 +69,7 @@ describe('/api/reminders API route', () => {
     vi.clearAllMocks();
     process.env.CRON_SECRET = 'test-secret';
     process.env.RESEND_API_KEY = 're_test_123';
+    process.env.UNSUBSCRIBE_TOKEN_SECRET = 'a-sufficiently-long-secret-key-for-tests';
 
     mockSupabase = getSupabaseAdmin();
     // Default mocks for chaining
@@ -288,6 +289,8 @@ describe('/api/reminders API route', () => {
             'List-Unsubscribe': expect.stringContaining(
               '/api/reminders/unsubscribe?address=GPA123'
             ),
+            // RFC 8058 one-click header must be present alongside List-Unsubscribe.
+            'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click',
           }),
         })
       );
