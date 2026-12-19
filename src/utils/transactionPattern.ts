@@ -133,7 +133,7 @@ const EXPECTED_TRANSACTION_SHAPES: Record<ExpectedTransactionAction, Transaction
   },
   dispute_invoice: {
     functionName: 'dispute_invoice',
-    argumentTypeVariants: [['u64', 'string']],
+    argumentTypeVariants: [['u64', 'bytes']],
     argumentSchemas: [
       [
         { name: 'Invoice ID', kind: 'invoiceId' },
@@ -176,7 +176,7 @@ const EXPECTED_TRANSACTION_SHAPES: Record<ExpectedTransactionAction, Transaction
     argumentTypeVariants: [
       ['address', 'address', 'i128', 'u64', 'u32'],
       ['address', 'address', 'i128', 'u64', 'u32', 'address'],
-      ['address', 'address', 'i128', 'u64', 'u32', 'address', 'string'],
+      ['address', 'address', 'i128', 'u64', 'u32', 'address', 'vec'],
     ],
     argumentSchemas: [
       [

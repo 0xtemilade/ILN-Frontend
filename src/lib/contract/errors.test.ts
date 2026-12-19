@@ -5,6 +5,8 @@ import {
   parseContractError,
   UNKNOWN_CONTRACT_ERROR,
 } from './errors';
+import { CONTRACT_ERROR_CODES, GOVERNANCE_ERROR_CODES } from './error-codes.generated';
+import { describeGovernanceError, GOVERNANCE_ERROR_MAP } from './governance-errors';
 
 describe('Contract Error Mapping', () => {
   it('maps InvalidDiscountRate correctly', () => {
@@ -49,9 +51,13 @@ describe('Contract Error Mapping', () => {
 
     it('extracts CapExceeded and staged-rollout cap codes correctly', () => {
       expect(parseContractError('Transaction failed: CapExceeded')).toBe('CapExceeded');
-      expect(parseContractError(new Error('CapExceeded: amount above initial launch threshold'))).toBe('CapExceeded');
+      expect(
+        parseContractError(new Error('CapExceeded: amount above initial launch threshold'))
+      ).toBe('CapExceeded');
       expect(parseContractError('Error: cap exceeded for staged rollout')).toBe('CapExceeded');
-      expect(parseContractError('HostError: Error(Contract, #44)')).toBe('MaxInvoiceAmountExceeded');
+      expect(parseContractError('HostError: Error(Contract, #44)')).toBe(
+        'MaxInvoiceAmountExceeded'
+      );
       expect(parseContractError('HostError: Error(Contract, #45)')).toBe('GlobalVolumeCapExceeded');
     });
 
@@ -70,5 +76,44 @@ describe('Contract Error Mapping', () => {
       expect(UNKNOWN_CONTRACT_ERROR.message).toBeDefined();
       expect(UNKNOWN_CONTRACT_ERROR.remediation).toBeDefined();
     });
+  });
+});
+
+describe('Numeric contract errors (#1502)', () => {
+  const contractCodes = Object.entries(CONTRACT_ERROR_CODES);
+
+  it('covers every variant of the pinned contract', () => {
+    expect(contractCodes).toHaveLength(84);
+    for (const [number, name] of contractCodes) {
+      expect(parseContractError(`HostError: Error(Contract, #${number})`)).toBe(name);
+    }
+  });
+
+  it('has a map entry with a remediation for every generated variant', () => {
+    for (const [, name] of contractCodes) {
+      expect(CONTRACT_ERROR_MAP[name]?.remediation, name).toBeTruthy();
+    }
+  });
+
+  it('resolves #71 to AccountFrozen', () => {
+    expect(parseContractError('HostError: Error(Contract, #71)')).toBe('AccountFrozen');
+    expect(CONTRACT_ERROR_MAP.AccountFrozen.remediation).toContain('trustline');
+  });
+
+  it('prefers the number over a variant name in the surrounding text', () => {
+    expect(parseContractError('Unauthorized? Error(Contract, #71)')).toBe('AccountFrozen');
+  });
+
+  it('falls back to the name search for an unknown number', () => {
+    expect(parseContractError('Error(Contract, #999) InvoiceNotFound')).toBe('InvoiceNotFound');
+    expect(parseContractError('Error(Contract, #999)')).toBeNull();
+  });
+
+  it('keeps the governance map and generated governance enum in step', () => {
+    expect(Object.keys(GOVERNANCE_ERROR_MAP).sort()).toEqual(
+      Object.values(GOVERNANCE_ERROR_CODES).sort()
+    );
+    expect(describeGovernanceError(6)?.title).toBe('Already Voted');
+    expect(describeGovernanceError(999)).toBeUndefined();
   });
 });

@@ -22,6 +22,7 @@
     "env:check": "node scripts/check-env-example.mjs",
     "env:drift-check": "node scripts/check-env-example.mjs --drift-check",
     "i18n:check": "node scripts/check-locale-parity.mjs",
+    "errors:generate": "node scripts/generate-error-codes.mjs",
     "contract:pin:verify": "node scripts/verify-contract-pin.mjs",
     "db:migrate": "node scripts/migrate-supabase.mjs up",
     "db:rollback": "node scripts/migrate-supabase.mjs down",

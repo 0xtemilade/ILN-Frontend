@@ -1,57 +1,42 @@
-export type ContractErrorCode =
-  | 'InvalidDiscountRate'
-  | 'Unauthorized'
-  | 'InvoiceNotFound'
-  | 'AlreadyFunded'
-  | 'AlreadyPaid'
+import { CONTRACT_ERROR_CODES } from './error-codes.generated';
+
+/** Frontend-only codes that are matched by name and have no contract number. */
+type ClientErrorCode =
   | 'InvoiceAlreadyPaid'
-  | 'NotFunded'
-  | 'InvalidAmount'
-  | 'InvalidDueDate'
-  | 'InvoiceDefaulted'
-  | 'NothingToClaim'
-  | 'NotYetDefaulted'
-  | 'OverfundingRejected'
-  | 'InvoiceExpired'
-  | 'BatchTooLarge'
   | 'InvoiceCancelled'
-  | 'AlreadyCancelled'
-  | 'AlreadyInitialized'
-  | 'AlreadyAppealed'
-  | 'AppealWindowClosed'
-  | 'NotDefaulted'
-  | 'AlreadyInQueue'
-  | 'NotApprovedFunder'
-  | 'InvoiceAppealed'
-  | 'AlreadyDisputed'
-  | 'NotDisputed'
-  | 'InvoiceDisputed'
-  | 'DueDateTooSoon'
-  | 'DueDateTooFar'
-  | 'SelfInvoice'
-  | 'OverpaymentRejected'
-  | 'PayerReputationTooLow'
-  | 'PayerUnverified'
-  | 'OracleDataStale'
-  | 'OracleCircuitOpen'
   | 'CapExceeded'
-  | 'MaxInvoiceAmountExceeded'
-  | 'GlobalVolumeCapExceeded'
-  | 'QueueNotMature'
   | 'InsufficientLiquidity'
   | 'InsufficientBalance'
-  | 'ArithmeticOverflow'
   | 'TokenNotSupported'
-  | 'ContractPaused'
-  | 'InvalidInvoiceState'
-  | 'FeeOnTransferToken'
-  | 'InvalidMultisigConfig';
+  | 'InvalidInvoiceState';
+
+export type ContractErrorCode =
+  | (typeof CONTRACT_ERROR_CODES)[keyof typeof CONTRACT_ERROR_CODES]
+  | ClientErrorCode;
 
 export interface ContractErrorInfo {
   title: string;
   message: string;
   remediation?: string;
 }
+
+const adminConfigError = (title: string): ContractErrorInfo => ({
+  title,
+  message: 'The contract rejected this administrative configuration change.',
+  remediation: 'Review the value against the contract limits and submit it again as an admin.',
+});
+
+const multisigError = (title: string): ContractErrorInfo => ({
+  title,
+  message: 'The contract rejected this multisig administration step.',
+  remediation: 'Check the proposal, signer set and approval threshold before retrying.',
+});
+
+const internalError = (title: string): ContractErrorInfo => ({
+  title,
+  message: 'The contract detected an internal consistency problem and stopped the transaction.',
+  remediation: 'Do not retry. Report the invoice ID and this error to the ILN team.',
+});
 
 export const CONTRACT_ERROR_MAP: Record<ContractErrorCode, ContractErrorInfo> = {
   InvalidDiscountRate: {
@@ -299,6 +284,118 @@ export const CONTRACT_ERROR_MAP: Record<ContractErrorCode, ContractErrorInfo> = 
     message: 'The multisig configuration for this action is invalid or incomplete.',
     remediation: 'Verify the multisig signer setup and required thresholds before retrying.',
   },
+  AccountFrozen: {
+    title: 'Account Frozen',
+    message: 'The token trustline of an account in this transaction is frozen or missing.',
+    remediation:
+      'Restore or add the trustline for this token, or ask the asset issuer to authorize the account.',
+  },
+  AmountTooSmall: {
+    title: 'Amount Too Small',
+    message: 'The invoice amount is below the contract minimum.',
+    remediation: 'Increase the invoice amount and submit again.',
+  },
+  RateLimited: {
+    title: 'Too Many Requests',
+    message: 'This action was repeated before its cooldown period ended.',
+    remediation: 'Wait a moment, then try again.',
+  },
+  NoPriceSource: {
+    title: 'Price Unavailable',
+    message: 'No price source is registered or responding for this token.',
+    remediation: 'Wait for the price feed to recover before retrying.',
+  },
+  AllPriceSourcesRejected: {
+    title: 'Price Sources Disagree',
+    message: 'Every price source deviated too far from the others, so no price could be validated.',
+    remediation: 'Wait for the price feeds to converge before retrying.',
+  },
+  PriceQuorumNotMet: {
+    title: 'Not Enough Price Sources',
+    message: 'Too few price sources responded to meet the required quorum.',
+    remediation: 'Wait for more price feeds to recover before retrying.',
+  },
+  InsufficientTwapObservations: {
+    title: 'Not Enough Price History',
+    message: 'There are not yet enough price observations to compute an average price.',
+    remediation: 'Wait for more observations to be recorded, then retry.',
+  },
+  OracleTimestampRegression: {
+    title: 'Oracle Data Rejected',
+    message:
+      'The oracle returned data older than what it reported before, so funding was rejected.',
+    remediation: 'Wait for the oracle to publish newer data before retrying.',
+  },
+  OracleDuplicateUpdate: {
+    title: 'Oracle Not Updating',
+    message: 'The oracle keeps returning the same data, so funding was rejected.',
+    remediation: 'Wait for the oracle to publish newer data before retrying.',
+  },
+  TokenDecimalsUnavailable: {
+    title: 'Token Precision Unavailable',
+    message: 'The token does not report its decimals, so it cannot be used.',
+    remediation: 'Choose a supported standard token.',
+  },
+  TokenDecimalsNotConfigured: {
+    title: 'Token Not Fully Configured',
+    message: 'The token is allowlisted but its decimals are not registered.',
+    remediation: 'Use another token, or ask an admin to register this token again.',
+  },
+  TokenAuthorizationUnavailable: {
+    title: 'Unsupported Token Type',
+    message:
+      'The token does not expose the authorization check required to detect frozen accounts.',
+    remediation: 'Choose a supported Stellar Asset Contract token.',
+  },
+  InsufficientContractBalance: {
+    title: 'Contract Balance Too Low',
+    message: 'The contract does not hold enough unreserved tokens to make this payout.',
+    remediation: 'Do not retry. Report the invoice ID and token to the ILN team.',
+  },
+  QueueFull: {
+    title: 'Funding Queue Full',
+    message: 'The funding queue is full and your LP score does not exceed the lowest queued score.',
+    remediation: 'Choose another invoice, or retry after the queue is resolved.',
+  },
+  ScoreBelowTieMargin: {
+    title: 'LP Score Too Low To Join',
+    message:
+      'Your LP score does not exceed the current best score in the queue by the required margin.',
+    remediation: 'Choose another invoice, or build your score by funding more invoices.',
+  },
+  QueueNotStalled: {
+    title: 'Queue Not Recoverable Yet',
+    message: 'The funding queue is not stalled or its grace period has not elapsed.',
+    remediation: 'Wait for the grace period to pass before recovering the queue.',
+  },
+  Reentrancy: internalError('Reentrant Call Blocked'),
+  QueueIndexOutOfBounds: internalError('Funding Queue Error'),
+  FunderIndexOutOfBounds: internalError('Funder List Error'),
+  QueueStateArchived: internalError('Funding Queue Unavailable'),
+  IncompatibleInterfaceVersion: adminConfigError('Incompatible Contract Version'),
+  InvalidTwapWindow: adminConfigError('Invalid Price Window'),
+  InvalidDecayRate: adminConfigError('Invalid Decay Rate'),
+  InvalidRepThreshold: adminConfigError('Invalid Reputation Threshold'),
+  InvalidTokenDecimals: adminConfigError('Invalid Token Decimals'),
+  TooManyPriceSources: adminConfigError('Too Many Price Sources'),
+  TooManyIdentityOracles: adminConfigError('Too Many Identity Oracles'),
+  InvalidIdentityQuorum: adminConfigError('Invalid Identity Quorum'),
+  TooManyFeeTiers: adminConfigError('Too Many Fee Tiers'),
+  InvalidFeeRate: adminConfigError('Invalid Fee Rate'),
+  UpgradeRemovesTtlFields: adminConfigError('Upgrade Blocked'),
+  RollbackUnsafe: adminConfigError('Rollback Blocked'),
+  MultisigAlreadyConfigured: multisigError('Multisig Already Configured'),
+  MultisigNotConfigured: multisigError('Multisig Not Configured'),
+  NotAuthorizedSigner: multisigError('Not An Authorized Signer'),
+  DuplicateProposal: multisigError('Duplicate Proposal'),
+  ProposalNotFound: multisigError('Proposal Not Found'),
+  ProposalAlreadyExecuted: multisigError('Proposal Already Executed'),
+  ProposalExpired: multisigError('Proposal Expired'),
+  AlreadySigned: multisigError('Already Signed'),
+  ThresholdNotReached: multisigError('Approval Threshold Not Reached'),
+  RotationAlreadyPending: multisigError('Signer Rotation Pending'),
+  RotationNotFound: multisigError('No Signer Rotation'),
+  RotationTimelockNotExpired: multisigError('Signer Rotation Locked'),
 };
 
 export const UNKNOWN_CONTRACT_ERROR: ContractErrorInfo = {
@@ -311,10 +408,7 @@ const ERROR_CODE_KEYS = (Object.keys(CONTRACT_ERROR_MAP) as ContractErrorCode[])
   (a, b) => b.length - a.length
 );
 
-const CONTRACT_ERROR_NUMBERS: Record<number, ContractErrorCode> = {
-  44: 'MaxInvoiceAmountExceeded',
-  45: 'GlobalVolumeCapExceeded',
-};
+const CONTRACT_ERROR_NUMBERS: Readonly<Record<number, ContractErrorCode>> = CONTRACT_ERROR_CODES;
 
 /**
  * Attempts to extract a known ContractErrorCode from a variety of error shapes.
@@ -343,28 +437,21 @@ export function parseContractError(error: unknown): ContractErrorCode | null {
     }
   }
 
-  // Iterate over all possible error codes and see if they exist in any representation
-  for (const code of ERROR_CODE_KEYS) {
-    for (const rep of representations) {
-      if (rep && rep.includes(code)) {
-        return code;
-      }
-    }
+  // Soroban host errors carry only the number, e.g. Error(Contract, #71),
+  // so it is authoritative over any variant name found in the surrounding text.
+  for (const rep of representations) {
+    const match = /Error\(Contract,\s*#(\d+)\)/.exec(rep);
+    const code = match && CONTRACT_ERROR_NUMBERS[Number(match[1])];
+    if (code) return code;
   }
 
-  // Check for Soroban numeric codes, e.g. Error(Contract, #44) or natural-language cap mentions
-  for (const rep of representations) {
-    if (!rep) continue;
-    const match = /Error\(Contract,\s*#(\d+)\)/.exec(rep);
-    if (match) {
-      const num = Number(match[1]);
-      if (num in CONTRACT_ERROR_NUMBERS) {
-        return CONTRACT_ERROR_NUMBERS[num];
-      }
-    }
-    if (/\b(?:cap[_\s-]?exceeded)\b/i.test(rep)) {
-      return 'CapExceeded';
-    }
+  for (const code of ERROR_CODE_KEYS) {
+    if (representations.some((rep) => rep.includes(code))) return code;
+  }
+
+  // Natural-language cap mentions.
+  if (representations.some((rep) => /\b(?:cap[_\s-]?exceeded)\b/i.test(rep))) {
+    return 'CapExceeded';
   }
 
   return null;

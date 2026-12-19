@@ -10,6 +10,7 @@ import ShareInvoiceButton from '@/components/ShareInvoiceButton';
 import MarkPaidButton from '@/components/MarkPaidButton';
 import LPTransferModal from '@/components/LPTransferModal';
 import FundConfirmModal from '@/components/FundConfirmModal';
+import FundingAllocation from '@/components/FundingAllocation';
 import DisputeInvoiceModal from '@/components/DisputeInvoiceModal';
 import InvoiceStatusBadge from '@/components/InvoiceStatusBadge';
 import InvoiceLifecycleTimeline from '@/components/InvoiceLifecycleTimeline';
@@ -94,8 +95,9 @@ export default function InvoiceDetailPage({ params }: { params: Promise<{ id: st
     );
   }
 
-  const tokenSymbol =
-    tokenMap.get(invoice.token ?? defaultToken?.contractId ?? '')?.symbol ?? 'USDC';
+  const invoiceId = invoice.id;
+  const invoiceToken = tokenMap.get(invoice.token ?? defaultToken?.contractId ?? '');
+  const tokenSymbol = invoiceToken?.symbol ?? 'USDC';
 
   return (
     <main className="min-h-screen">
@@ -236,6 +238,13 @@ export default function InvoiceDetailPage({ params }: { params: Promise<{ id: st
               <DetailRow label="Due date" value={formatDate(invoice.due_date)} />
             </dl>
           </article>
+
+          <FundingAllocation
+            invoiceId={invoiceId}
+            walletAddress={address}
+            token={invoiceToken ?? defaultToken ?? { symbol: 'USDC', decimals: 6 }}
+            refreshKey={invoice.funder}
+          />
 
           {NEXT_PUBLIC_NFT_ENABLED ? (
             <InvoiceNftCard
