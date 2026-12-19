@@ -74,6 +74,7 @@ import {
   recordPendingTransaction,
   removePendingTransaction,
 } from './pending-transactions';
+import { describeGovernanceError } from '@/lib/contract/governance-errors';
 
 const server = new rpc.Server(RPC_URL);
 
@@ -448,14 +449,18 @@ export function classifyGovernanceSimulationError(
 
   const contractError = CONTRACT_ERROR_PATTERN.exec(rawError);
   if (contractError) {
+    const info = describeGovernanceError(Number(contractError[1]));
     return new GovernanceSimulationError({
       code: 'SIMULATION_CONTRACT_ERROR',
       method,
-      message: `SIMULATION_CONTRACT_ERROR: the contract rejected this call with error #${contractError[1]}.`,
+      message:
+        `SIMULATION_CONTRACT_ERROR: the contract rejected this call with error #${contractError[1]}.` +
+        (info ? ` ${info.title}: ${info.message}` : ''),
       remediation:
+        info?.remediation ??
         'The governance contract refused this action under its own rules — for example voting ' +
-        'twice, or acting on a proposal whose voting window has closed. Reload and re-check ' +
-        'the proposal state.',
+          'twice, or acting on a proposal whose voting window has closed. Reload and re-check ' +
+          'the proposal state.',
       diagnostics,
     });
   }

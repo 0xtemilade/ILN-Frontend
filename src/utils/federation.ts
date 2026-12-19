@@ -93,3 +93,35 @@ export async function resolveStellarAddressFromName(name: string): Promise<strin
     TTL.FEDERATION
   );
 }
+
+/**
+ * Returns the account's federation name only if it also resolves back to the
+ * same account, so a server cannot label an address with a name it does not
+ * own. Uses the SEP-2 `type=id` reverse lookup. Returns null when unverified.
+ */
+export async function resolveVerifiedFederationName(address: string): Promise<string | null> {
+  return dedupedFetch(
+    `federation_verified:${address}`,
+    async () => {
+      try {
+        const homeDomain = await fetchHomeDomain(address);
+        if (!homeDomain) return null;
+
+        const toml = await fetch(`https://${homeDomain}/.well-known/stellar.toml`);
+        if (!toml.ok) return null;
+        const server = (await toml.text()).match(/FEDERATION_SERVER\s*=\s*"([^"]+)"/)?.[1].trim();
+        if (!server) return null;
+
+        const response = await fetch(`${server}?type=id&q=${encodeURIComponent(address)}`);
+        if (!response.ok) return null;
+        const name: unknown = (await response.json())?.stellar_address;
+        if (typeof name !== 'string') return null;
+
+        return (await resolveStellarAddressFromName(name)) === address ? name : null;
+      } catch {
+        return null;
+      }
+    },
+    TTL.FEDERATION
+  );
+}

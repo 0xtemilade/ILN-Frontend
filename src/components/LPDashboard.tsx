@@ -758,6 +758,7 @@ export default function LPDashboard() {
               {visibleWidgets.some((w) => w.id === 'portfolio-table') && (
                 <ErrorBoundary onRetry={() => void refetch()}>
                   <LPPortfolio
+                    walletAddress={address}
                     invoices={myFundedInvoices}
                     isLoading={loading}
                     onClaimDefault={handleClaimDefault}

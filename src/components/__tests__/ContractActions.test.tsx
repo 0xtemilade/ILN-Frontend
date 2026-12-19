@@ -1,12 +1,27 @@
 import { render, screen, fireEvent, act } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ToastProvider } from '@/context/ToastContext';
+import { detectMockBacking } from '@/test-utils/mock-detection';
 import ContractActions from '../ContractActions';
+
+const renderDemo = () =>
+  render(
+    <ToastProvider>
+      <ContractActions />
+    </ToastProvider>
+  );
+
+async function runFirstDemo() {
+  fireEvent.click(screen.getAllByRole('button', { name: 'Run demo' })[0]);
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(650 * 4);
+  });
+  return screen.getByRole('status', { name: 'Demo status' }).textContent;
+}
 
 describe('ContractActions', () => {
   beforeEach(() => {
     vi.useFakeTimers();
-    vi.spyOn(Math, 'random').mockReturnValue(0.42);
   });
 
   afterEach(() => {
@@ -14,61 +29,51 @@ describe('ContractActions', () => {
     vi.restoreAllMocks();
   });
 
-  it('shows staged loading states before confirming a transaction', async () => {
-    render(
-      <ToastProvider>
-        <ContractActions />
-      </ToastProvider>
+  it('is labelled as a demo and links to the real flows', () => {
+    renderDemo();
+
+    expect(screen.getByRole('note')).toHaveTextContent('Demo — nothing is sent to the network');
+    for (const button of screen.getAllByRole('button', { name: 'Run demo' })) {
+      expect(button).toHaveAccessibleDescription('Demo — nothing is sent to the network');
+    }
+    expect(screen.getByRole('link', { name: 'submit an invoice' })).toHaveAttribute(
+      'href',
+      '/submit'
     );
-
-    fireEvent.click(screen.getAllByRole('button', { name: 'Simulate Transaction' })[0]);
-
-    expect(screen.getByRole('status', { name: 'Transaction status' })).toHaveTextContent(
-      'Preparing transaction'
-    );
-    expect(screen.getByRole('button', { name: 'Preparing transaction' })).toBeDisabled();
-
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(650);
-    });
-
-    expect(screen.getByRole('status', { name: 'Transaction status' })).toHaveTextContent(
-      'Awaiting wallet confirmation'
-    );
-
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(650 * 3);
-    });
-
-    expect(screen.getByRole('status', { name: 'Transaction status' })).toHaveTextContent(
-      'Transaction complete'
-    );
-    expect(screen.getByRole('status', { name: 'Transaction status' })).toHaveTextContent(
-      'Transaction confirmed on-chain'
+    expect(screen.getByRole('link', { name: 'browse the marketplace' })).toHaveAttribute(
+      'href',
+      '/marketplace'
     );
   });
 
-  it('shows an error state with retry when the transaction fails', async () => {
-    vi.mocked(Math.random).mockReturnValue(0.05);
+  it('walks through the stages and never claims an on-chain result', async () => {
+    renderDemo();
 
-    render(
-      <ToastProvider>
-        <ContractActions />
-      </ToastProvider>
-    );
-
-    fireEvent.click(screen.getAllByRole('button', { name: 'Simulate Transaction' })[0]);
+    fireEvent.click(screen.getAllByRole('button', { name: 'Run demo' })[0]);
+    expect(screen.getByRole('button', { name: 'Preparing example' })).toBeDisabled();
 
     await act(async () => {
       await vi.advanceTimersByTimeAsync(650 * 4);
     });
 
-    expect(screen.getByRole('status', { name: 'Transaction status' })).toHaveTextContent(
-      'Transaction failed'
+    expect(screen.getByRole('status', { name: 'Demo status' })).toHaveTextContent(
+      'Demo completePay InvoiceNothing was sent to the network.'
     );
-    expect(screen.getByRole('status', { name: 'Transaction status' })).toHaveTextContent(
-      'Transaction rejected by network'
-    );
-    expect(screen.getByRole('button', { name: /retry/i })).toBeInTheDocument();
+    expect(document.body.textContent).not.toMatch(/on-chain|confirmed|\bTx\b/i);
+    expect(screen.queryByRole('link', { name: /explorer/i })).not.toBeInTheDocument();
+  });
+
+  it('produces no random identifier (mock-detection guard)', async () => {
+    const report = await detectMockBacking({
+      run: async () => {
+        const view = renderDemo();
+        const outcome = await runFirstDemo();
+        view.unmount();
+        return outcome;
+      },
+    });
+
+    expect(report.reasons).toEqual([]);
+    expect(report.identifiers[0]).toContain('Nothing was sent');
   });
 });
