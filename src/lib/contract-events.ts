@@ -132,6 +132,7 @@ export function applyContractEventToInvoices(
 /** Exponential back-off delay for stream reconnect attempts. */
 export function reconnectDelayMs(attempt: number, baseMs = 1000, maxMs = 30_000): number {
   const exp = Math.min(maxMs, baseMs * 2 ** Math.max(0, attempt));
+  // Jitter spreads reconnect attempts across clients after an event stream outage.
   const jitter = Math.floor(Math.random() * 250);
   return exp + jitter;
 }

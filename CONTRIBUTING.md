@@ -242,6 +242,18 @@ We use **ESLint** and **Prettier** to maintain consistent code quality.
 
 #### Linting
 
+Production files under `src/` and `app/` must not call `Math.random()` to
+generate displayed values or transaction identifiers. The ESLint
+`no-restricted-properties` rule enforces this. Use `crypto.randomUUID()` for
+client-side IDs. The only file allowlist is retry jitter in
+`src/lib/contract-events.ts`, `src/lib/indexer-client.ts`, and
+`src/lib/indexer-websocket.ts`; each use carries a reason in a nearby comment.
+Temporary synthetic-data sites carry a line-specific lint suppression and a
+link to the issue that will remove them. New exceptions require the same
+justification and review.
+Calls to functions named `generateMock*` or `generateSynthetic*` are also
+blocked in production modules by `local/no-synthetic-data-generator`.
+
 ```bash
 # Check for linting errors
 npm run lint

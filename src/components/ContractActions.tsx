@@ -44,10 +44,12 @@ export default function ContractActions() {
         await delay(650);
       }
 
+      // eslint-disable-next-line no-restricted-properties -- Demo transaction behavior pending removal: https://github.com/Invoice-Liquidity-Network/ILN-Frontend/issues/1498
       if (Math.random() <= 0.1) {
         throw new Error('Transaction rejected by network');
       }
 
+      // eslint-disable-next-line no-restricted-properties -- Simulated transaction hash pending removal: https://github.com/Invoice-Liquidity-Network/ILN-Frontend/issues/1498
       const txHash = Math.random().toString(16).substring(2, 15);
       updateToast(toastId, {
         type: 'success',

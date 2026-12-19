@@ -30,11 +30,13 @@ function isNullableString(value: unknown): value is string | null {
 }
 
 /** Unique id for this tab/window instance; stable for the lifetime of the page. */
+let fallbackTabIdSequence = 0;
 export function getWalletSessionTabId(): string {
   if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
     return crypto.randomUUID();
   }
-  return `tab-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+  fallbackTabIdSequence += 1;
+  return `tab-${Date.now()}-${fallbackTabIdSequence}`;
 }
 
 export function readWalletSession(

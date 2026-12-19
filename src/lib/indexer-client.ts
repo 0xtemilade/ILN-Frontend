@@ -581,6 +581,7 @@ export async function fetchIndexer<T = unknown>(
           attempt++;
           const backoff = Math.min(
             maxBackoffMs,
+            // Jitter spreads indexer retries from concurrent clients.
             baseBackoffMs * 2 ** (attempt - 1) + Math.random() * 50
           );
           await sleep(backoff, userSignal);
@@ -646,6 +647,7 @@ export async function fetchIndexer<T = unknown>(
         attempt++;
         const backoff = Math.min(
           maxBackoffMs,
+          // Jitter spreads indexer retries from concurrent clients.
           baseBackoffMs * 2 ** (attempt - 1) + Math.random() * 50
         );
         await sleep(backoff, userSignal);
@@ -686,6 +688,7 @@ export async function fetchIndexer<T = unknown>(
           attempt++;
           const backoff = Math.min(
             maxBackoffMs,
+            // Jitter spreads indexer retries from concurrent clients.
             baseBackoffMs * 2 ** (attempt - 1) + Math.random() * 50
           );
           await sleep(backoff, userSignal);
@@ -708,6 +711,7 @@ export async function fetchIndexer<T = unknown>(
         attempt++;
         const backoff = Math.min(
           maxBackoffMs,
+          // Jitter spreads indexer retries from concurrent clients.
           baseBackoffMs * 2 ** (attempt - 1) + Math.random() * 50
         );
         await sleep(backoff, userSignal);

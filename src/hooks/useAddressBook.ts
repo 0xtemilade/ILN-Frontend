@@ -37,7 +37,7 @@ const DEFAULT_RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
 // Date.now() alone collides for entries created within the same millisecond,
 // which made deleteAddress() remove every entry added in the same tick.
 function createEntryId(): string {
-  return `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+  return crypto.randomUUID();
 }
 
 /**
@@ -283,7 +283,11 @@ export default function useAddressBook() {
       if (walletAddress) {
         const key = await getKey();
         if (!key) return { ok: false, error: 'PERSIST_FAILED' };
-        const persisted = await tryPersistEncrypted(key, `${STORAGE_KEY_PREFIX}${walletAddress}`, next);
+        const persisted = await tryPersistEncrypted(
+          key,
+          `${STORAGE_KEY_PREFIX}${walletAddress}`,
+          next
+        );
         if (!persisted) return { ok: false, error: 'PERSIST_FAILED' };
       }
 
@@ -302,7 +306,10 @@ export default function useAddressBook() {
    * Rolls back state on persistence failure.
    */
   const updateAddress = useCallback(
-    async (id: string, updates: Partial<Omit<AddressBookEntry, 'id'>>): Promise<AddressBookResult> => {
+    async (
+      id: string,
+      updates: Partial<Omit<AddressBookEntry, 'id'>>
+    ): Promise<AddressBookResult> => {
       if (updates.address !== undefined) {
         if (!isValidStellarAddress(updates.address)) {
           return { ok: false, error: 'INVALID_ADDRESS' };
@@ -318,7 +325,11 @@ export default function useAddressBook() {
       if (walletAddress) {
         const key = await getKey();
         if (!key) return { ok: false, error: 'PERSIST_FAILED' };
-        const persisted = await tryPersistEncrypted(key, `${STORAGE_KEY_PREFIX}${walletAddress}`, next);
+        const persisted = await tryPersistEncrypted(
+          key,
+          `${STORAGE_KEY_PREFIX}${walletAddress}`,
+          next
+        );
         if (!persisted) {
           // Do NOT update React state — UI stays consistent with what is on disk.
           return { ok: false, error: 'PERSIST_FAILED' };

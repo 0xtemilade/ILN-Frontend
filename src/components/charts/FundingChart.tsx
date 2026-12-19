@@ -80,14 +80,18 @@ function generateMockFunding(range: TimeRange): DailyFundingBucket[] {
     d.setDate(d.getDate() - i);
     const label = d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
 
+    // eslint-disable-next-line no-restricted-properties -- Synthetic chart pending real data: https://github.com/Invoice-Liquidity-Network/ILN-Frontend/issues/1508
     const usdc = Math.floor(Math.random() * 10_000) + 2_000;
+    // eslint-disable-next-line no-restricted-properties -- Synthetic chart pending real data: https://github.com/Invoice-Liquidity-Network/ILN-Frontend/issues/1508
     const eurc = Math.floor(Math.random() * 5_000) + 1_000;
+    // eslint-disable-next-line no-restricted-properties -- Synthetic chart pending real data: https://github.com/Invoice-Liquidity-Network/ILN-Frontend/issues/1508
     const xlm = Math.floor(Math.random() * 2_000) + 500;
 
     buckets.push({
       date: d.toISOString().slice(0, 10),
       label,
       total_usdc_equiv: usdc + eurc * 1.08 + xlm * 0.12, // rough estimation
+      // eslint-disable-next-line no-restricted-properties -- Synthetic chart pending real data: https://github.com/Invoice-Liquidity-Network/ILN-Frontend/issues/1508
       invoices_funded: Math.floor(Math.random() * 5) + 1,
       tokens: [
         { symbol: 'USDC', amount: usdc, color: TOKEN_COLORS.USDC },
@@ -173,6 +177,7 @@ export default function FundingChart() {
       } catch (err) {
         if (isAbortError(err) || generation !== activeRequest.current) return;
         if (shouldUseDevMockFallback()) {
+          // eslint-disable-next-line local/no-synthetic-data-generator -- Development sample data pending removal: https://github.com/Invoice-Liquidity-Network/ILN-Frontend/issues/1508
           setData(generateMockFunding(selectedRange));
           setUsingSampleData(true);
         } else {

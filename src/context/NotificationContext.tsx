@@ -267,10 +267,7 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
       }
     ) => {
       const stableId =
-        notification.id ??
-        `${notification.category}-${notification.type}-${Date.now()}-${Math.random()
-          .toString(36)
-          .slice(2, 8)}`;
+        notification.id ?? `${notification.category}-${notification.type}-${crypto.randomUUID()}`;
 
       const prefs = settings.notificationPreferences;
       const categoryAllowed = prefs.categories[notification.category] ?? true;
