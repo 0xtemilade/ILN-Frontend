@@ -3,8 +3,10 @@ import type { TokenConfig } from './formatTokenAmount';
 
 export type ExpectedTransactionAction =
   | 'approve'
+  | 'appeal_default'
   | 'cancel_invoice'
   | 'cast_vote'
+  | 'claim_default'
   | 'create_proposal'
   | 'execute_proposal'
   | 'dispute_invoice'
@@ -44,6 +46,26 @@ interface TransactionShape {
 }
 
 const EXPECTED_TRANSACTION_SHAPES: Record<ExpectedTransactionAction, TransactionShape> = {
+  appeal_default: {
+    functionName: 'appeal_default',
+    argumentTypeVariants: [['u64', 'bytes']],
+    argumentSchemas: [
+      [
+        { name: 'Invoice ID', kind: 'invoiceId' },
+        { name: 'Evidence hash', kind: 'hash' },
+      ],
+    ],
+  },
+  claim_default: {
+    functionName: 'claim_default',
+    argumentTypeVariants: [['address', 'u64']],
+    argumentSchemas: [
+      [
+        { name: 'Funder', kind: 'account' },
+        { name: 'Invoice ID', kind: 'invoiceId' },
+      ],
+    ],
+  },
   approve: {
     functionName: 'approve',
     argumentTypeVariants: [['address', 'address', 'i128', 'u32']],
@@ -197,7 +219,7 @@ export function getTransactionArgumentSchemas(
       ? 0
       : shape.argumentTypeVariants.findIndex((types) => types.length === argumentCount);
 
-  return variantIndex >= 0 ? shape.argumentSchemas[variantIndex] ?? [] : [];
+  return variantIndex >= 0 ? (shape.argumentSchemas[variantIndex] ?? []) : [];
 }
 
 /**
