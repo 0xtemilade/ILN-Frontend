@@ -299,3 +299,21 @@ pnpm run storybook
 pnpm run build-storybook
 pnpm run coverage:trend
 ```
+
+## Money-flow payload specs
+
+`e2e/money-flows.spec.ts` asserts the exact transaction each money flow (submit, approve, fund, mark paid, dispute, cancel) hands to the wallet: target contract, function name, and every argument's type and value. `e2e/support/money-flow-fixture.ts` provides the two stubs: a fake Freighter that records each unsigned XDR, and a Soroban RPC served through `page.route`. Nothing reaches a network.
+
+To add a flow:
+
+1. Call `installMoneyFlowStubs(page, { wallet, invoice?, allowance? })` before the first `page.goto`. `wallet` picks who is connected (freelancer, payer or LP).
+2. If the flow simulates a contract function the stub does not answer yet, add its return value in the fixture.
+3. Drive the UI, then confirm the in-app preview with `signInPreview(page)`, which also fails on a suspicious-pattern warning.
+4. Compare `await signedCall(page)` with the full expected call. Assert literal values, not just types, so swapped or rescaled arguments fail.
+5. If the function is new, add its argument shape to `src/utils/transactionPattern.ts`, or the preview will flag it.
+
+Run with `pnpm exec playwright test money-flows`.
+
+## Contract error codes
+
+`src/lib/contract/error-codes.generated.ts` is generated from the contract's Rust sources at the commit pinned in `contracts/invoice-liquidity-entrypoints.json`. Do not edit it by hand. After moving the pin, run `pnpm errors:generate` (or `pnpm errors:generate <path-to-local-contract-clone>`), then add a map entry for each new variant; the type check and `src/lib/contract/errors.test.ts` fail until you do.

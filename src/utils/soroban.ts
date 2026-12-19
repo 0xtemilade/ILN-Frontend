@@ -20,6 +20,7 @@ import {
   TESTNET_XLM_TOKEN_ID,
 } from '@/constants';
 import { parseAmountToUnits, parseDiscountRateToBps, toUnixTimestamp } from './invoiceSubmission';
+import { parseFundingAllocation, type FundingAllocation } from './funding-allocation';
 import { fetchNativeXlmBalance } from '@/lib/horizonClient';
 import { recordPendingTransaction, removePendingTransaction } from '@/lib/pending-transactions';
 
@@ -125,6 +126,8 @@ function buildReadTransaction(contractId: string, method: string, params: xdr.Sc
 }
 
 function parseStatus(status: unknown): string {
+  // A `#[contracttype]` unit enum decodes to `['Pending']`.
+  if (Array.isArray(status)) return String(status[0]);
   if (status && typeof status === 'object') {
     return Object.keys(status as object)[0];
   }
@@ -143,12 +146,23 @@ function encodeReferralCodeBytes(code: string): xdr.ScVal {
 }
 
 /**
- * Encodes the contract's `ReferralCode` enum (None | Present(code)).
- * `None` -> empty union (`scvVec(null)`), `Present` -> single-arm union.
+ * Encodes the contract's `ReferralCode` enum (None | Present(code)). A
+ * `#[contracttype]` enum variant is a vec led by the variant name as a symbol.
  */
 function encodeReferralCode(code?: string | null): xdr.ScVal {
-  if (!code) return xdr.ScVal.scvVec(null);
-  return xdr.ScVal.scvVec([encodeReferralCodeBytes(code)]);
+  return xdr.ScVal.scvVec(
+    code
+      ? [xdr.ScVal.scvSymbol('Present'), encodeReferralCodeBytes(code)]
+      : [xdr.ScVal.scvSymbol('None')]
+  );
+}
+
+/** Encodes a hex digest as the contract's `BytesN<32>`. */
+function encodeHash32(hash: string, label: string): xdr.ScVal {
+  if (!/^[0-9a-fA-F]{64}$/.test(hash)) {
+    throw new Error(`${label} must be 32 bytes of hexadecimal data`);
+  }
+  return xdr.ScVal.scvBytes(Buffer.from(hash, 'hex'));
 }
 
 function extractInvoiceIdFromTransaction(result: unknown): bigint | null {
@@ -263,6 +277,19 @@ export async function getInvoice(id: bigint): Promise<Invoice> {
     };
   }
   throw new Error(`Failed to get invoice ${id}`);
+}
+
+/** Who funded an invoice and how much (contract `get_funding_allocation`). */
+export async function getFundingAllocation(invoiceId: bigint): Promise<FundingAllocation> {
+  const callResult = await server.simulateTransaction(
+    buildReadTransaction(CONTRACT_ID, 'get_funding_allocation', [
+      nativeToScVal(invoiceId, { type: 'u64' }),
+    ])
+  );
+  if (!rpc.Api.isSimulationSuccess(callResult) || !callResult.result?.retval) {
+    throw new Error(`Failed to get funding allocation for invoice ${invoiceId}`);
+  }
+  return parseFundingAllocation(scValToNative(callResult.result.retval));
 }
 
 export async function getAllInvoices(): Promise<Invoice[]> {
@@ -942,15 +969,9 @@ export async function markPaid(payer: string, invoice_id: bigint, amount: bigint
 }
 
 export async function appealDefault(payer: string, invoice_id: bigint, evidence_hash: string) {
-  if (!/^[0-9a-fA-F]{64}$/.test(evidence_hash)) {
-    throw new Error('Appeal evidence hash must be 32 bytes of hexadecimal data');
-  }
   const params: xdr.ScVal[] = [
     nativeToScVal(invoice_id, { type: 'u64' }),
-    nativeToScVal(
-      Uint8Array.from(evidence_hash.match(/.{2}/g)!, (byte) => Number.parseInt(byte, 16)),
-      { type: 'bytes' }
-    ),
+    encodeHash32(evidence_hash, 'Appeal evidence hash'),
   ];
   const account = await server.getAccount(payer);
   const tx = new TransactionBuilder(account, {
@@ -984,7 +1005,7 @@ export async function appealDefault(payer: string, invoice_id: bigint, evidence_
 export async function disputeInvoice(payer: string, invoice_id: bigint, reason_hash: string) {
   const params: xdr.ScVal[] = [
     nativeToScVal(invoice_id, { type: 'u64' }),
-    nativeToScVal(reason_hash),
+    encodeHash32(reason_hash, 'Dispute reason hash'),
   ];
   const account = await server.getAccount(payer);
   const tx = new TransactionBuilder(account, {
