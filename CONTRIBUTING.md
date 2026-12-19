@@ -180,6 +180,8 @@ Read [docs/architecture.md](docs/architecture.md) first. Some questions have alr
 Contract-call changes must follow the [contract call checklist](docs/adding-a-contract-call.md).
 It covers the builder, explicit ScVal types, signing preview, error mapping, idempotency,
 cache invalidation, tests, and end-to-end verification.
+Before adding a UI flow, check the [contract entry-point coverage matrix](docs/contract-coverage-matrix.md)
+and refresh its generated references with `node scripts/contract-coverage-matrix.mjs`.
 
 ### Data Fetching and React Query Architecture
 

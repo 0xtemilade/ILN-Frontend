@@ -1,0 +1,1031 @@
+{
+  "source": "Invoice-Liquidity-Network/ILN-Smart-Contract",
+  "commit": "aa9b7c5",
+  "path": "contracts/invoice_liquidity/src/lib.rs",
+  "entrypoints": [
+    {
+      "name": "initialize",
+      "access": "admin",
+      "ui": "No mapped screen",
+      "status": "admin-only via CLI",
+      "notes": "No user-facing frontend flow at this pin; reconsider before adding a screen.",
+      "line": 150
+    },
+    {
+      "name": "get_initialization_state",
+      "access": "public",
+      "ui": "No mapped screen",
+      "status": "intentionally unsupported",
+      "notes": "No user-facing frontend flow at this pin; reconsider before adding a screen.",
+      "line": 291
+    },
+    {
+      "name": "get_migration_status",
+      "access": "public",
+      "ui": "No mapped screen",
+      "status": "intentionally unsupported",
+      "notes": "No user-facing frontend flow at this pin; reconsider before adding a screen.",
+      "line": 306
+    },
+    {
+      "name": "get_version",
+      "access": "public",
+      "ui": "No mapped screen",
+      "status": "intentionally unsupported",
+      "notes": "No user-facing frontend flow at this pin; reconsider before adding a screen.",
+      "line": 314
+    },
+    {
+      "name": "set_admin",
+      "access": "admin",
+      "ui": "No mapped screen",
+      "status": "admin-only via CLI",
+      "notes": "No user-facing frontend flow at this pin; reconsider before adding a screen.",
+      "line": 354
+    },
+    {
+      "name": "update_fee_rate",
+      "access": "admin",
+      "ui": "No mapped screen",
+      "status": "admin-only via CLI",
+      "notes": "No user-facing frontend flow at this pin; reconsider before adding a screen.",
+      "line": 387
+    },
+    {
+      "name": "update_max_discount",
+      "access": "admin",
+      "ui": "No mapped screen",
+      "status": "admin-only via CLI",
+      "notes": "No user-facing frontend flow at this pin; reconsider before adding a screen.",
+      "line": 430
+    },
+    {
+      "name": "update_decay_params",
+      "access": "admin",
+      "ui": "No mapped screen",
+      "status": "admin-only via CLI",
+      "notes": "No user-facing frontend flow at this pin; reconsider before adding a screen.",
+      "line": 476
+    },
+    {
+      "name": "set_distribution_contract",
+      "access": "admin",
+      "ui": "No mapped screen",
+      "status": "admin-only via CLI",
+      "notes": "No user-facing frontend flow at this pin; reconsider before adding a screen.",
+      "line": 540
+    },
+    {
+      "name": "set_price_oracle",
+      "access": "admin",
+      "ui": "No mapped screen",
+      "status": "admin-only via CLI",
+      "notes": "No user-facing frontend flow at this pin; reconsider before adding a screen.",
+      "line": 588
+    },
+    {
+      "name": "get_price_oracle",
+      "access": "public",
+      "ui": "No mapped screen",
+      "status": "intentionally unsupported",
+      "notes": "No user-facing frontend flow at this pin; reconsider before adding a screen.",
+      "line": 609
+    },
+    {
+      "name": "set_max_oracle_age",
+      "access": "admin",
+      "ui": "No mapped screen",
+      "status": "admin-only via CLI",
+      "notes": "No user-facing frontend flow at this pin; reconsider before adding a screen.",
+      "line": 626
+    },
+    {
+      "name": "get_max_oracle_age",
+      "access": "public",
+      "ui": "No mapped screen",
+      "status": "intentionally unsupported",
+      "notes": "No user-facing frontend flow at this pin; reconsider before adding a screen.",
+      "line": 656
+    },
+    {
+      "name": "register_oracle",
+      "access": "public",
+      "ui": "No mapped screen",
+      "status": "intentionally unsupported",
+      "notes": "No user-facing frontend flow at this pin; reconsider before adding a screen.",
+      "line": 668
+    },
+    {
+      "name": "remove_oracle",
+      "access": "public",
+      "ui": "No mapped screen",
+      "status": "intentionally unsupported",
+      "notes": "No user-facing frontend flow at this pin; reconsider before adding a screen.",
+      "line": 678
+    },
+    {
+      "name": "register_token_oracle",
+      "access": "public",
+      "ui": "No mapped screen",
+      "status": "intentionally unsupported",
+      "notes": "No user-facing frontend flow at this pin; reconsider before adding a screen.",
+      "line": 684
+    },
+    {
+      "name": "remove_token_oracle",
+      "access": "public",
+      "ui": "No mapped screen",
+      "status": "intentionally unsupported",
+      "notes": "No user-facing frontend flow at this pin; reconsider before adding a screen.",
+      "line": 695
+    },
+    {
+      "name": "get_oracle_for_token",
+      "access": "public",
+      "ui": "No mapped screen",
+      "status": "intentionally unsupported",
+      "notes": "No user-facing frontend flow at this pin; reconsider before adding a screen.",
+      "line": 707
+    },
+    {
+      "name": "get_oracle_health",
+      "access": "public",
+      "ui": "No mapped screen",
+      "status": "intentionally unsupported",
+      "notes": "No user-facing frontend flow at this pin; reconsider before adding a screen.",
+      "line": 718
+    },
+    {
+      "name": "check_oracle_health",
+      "access": "public",
+      "ui": "No mapped screen",
+      "status": "intentionally unsupported",
+      "notes": "No user-facing frontend flow at this pin; reconsider before adding a screen.",
+      "line": 736
+    },
+    {
+      "name": "check_oracle_verification",
+      "access": "public",
+      "ui": "No mapped screen",
+      "status": "intentionally unsupported",
+      "notes": "No user-facing frontend flow at this pin; reconsider before adding a screen.",
+      "line": 762
+    },
+    {
+      "name": "get_oracle_status",
+      "access": "public",
+      "ui": "No mapped screen",
+      "status": "intentionally unsupported",
+      "notes": "No user-facing frontend flow at this pin; reconsider before adding a screen.",
+      "line": 785
+    },
+    {
+      "name": "is_oracle_circuit_tripped",
+      "access": "public",
+      "ui": "No mapped screen",
+      "status": "intentionally unsupported",
+      "notes": "No user-facing frontend flow at this pin; reconsider before adding a screen.",
+      "line": 801
+    },
+    {
+      "name": "get_circuit_recovery_state",
+      "access": "public",
+      "ui": "No mapped screen",
+      "status": "intentionally unsupported",
+      "notes": "No user-facing frontend flow at this pin; reconsider before adding a screen.",
+      "line": 812
+    },
+    {
+      "name": "reset_oracle_circuit",
+      "access": "public",
+      "ui": "No mapped screen",
+      "status": "intentionally unsupported",
+      "notes": "No user-facing frontend flow at this pin; reconsider before adding a screen.",
+      "line": 827
+    },
+    {
+      "name": "add_price_source",
+      "access": "public",
+      "ui": "No mapped screen",
+      "status": "intentionally unsupported",
+      "notes": "No user-facing frontend flow at this pin; reconsider before adding a screen.",
+      "line": 844
+    },
+    {
+      "name": "remove_price_source",
+      "access": "public",
+      "ui": "No mapped screen",
+      "status": "intentionally unsupported",
+      "notes": "No user-facing frontend flow at this pin; reconsider before adding a screen.",
+      "line": 854
+    },
+    {
+      "name": "get_price_sources",
+      "access": "public",
+      "ui": "No mapped screen",
+      "status": "intentionally unsupported",
+      "notes": "No user-facing frontend flow at this pin; reconsider before adding a screen.",
+      "line": 864
+    },
+    {
+      "name": "set_max_price_deviation_bps",
+      "access": "public",
+      "ui": "No mapped screen",
+      "status": "intentionally unsupported",
+      "notes": "No user-facing frontend flow at this pin; reconsider before adding a screen.",
+      "line": 873
+    },
+    {
+      "name": "get_max_price_deviation_bps",
+      "access": "public",
+      "ui": "No mapped screen",
+      "status": "intentionally unsupported",
+      "notes": "No user-facing frontend flow at this pin; reconsider before adding a screen.",
+      "line": 879
+    },
+    {
+      "name": "add_identity_oracle",
+      "access": "public",
+      "ui": "No mapped screen",
+      "status": "intentionally unsupported",
+      "notes": "No user-facing frontend flow at this pin; reconsider before adding a screen.",
+      "line": 893
+    },
+    {
+      "name": "remove_identity_oracle",
+      "access": "public",
+      "ui": "No mapped screen",
+      "status": "intentionally unsupported",
+      "notes": "No user-facing frontend flow at this pin; reconsider before adding a screen.",
+      "line": 903
+    },
+    {
+      "name": "get_identity_oracles",
+      "access": "public",
+      "ui": "No mapped screen",
+      "status": "intentionally unsupported",
+      "notes": "No user-facing frontend flow at this pin; reconsider before adding a screen.",
+      "line": 913
+    },
+    {
+      "name": "set_identity_quorum",
+      "access": "public",
+      "ui": "No mapped screen",
+      "status": "intentionally unsupported",
+      "notes": "No user-facing frontend flow at this pin; reconsider before adding a screen.",
+      "line": 921
+    },
+    {
+      "name": "get_identity_quorum",
+      "access": "public",
+      "ui": "No mapped screen",
+      "status": "intentionally unsupported",
+      "notes": "No user-facing frontend flow at this pin; reconsider before adding a screen.",
+      "line": 928
+    },
+    {
+      "name": "check_identity_quorum_health",
+      "access": "public",
+      "ui": "No mapped screen",
+      "status": "intentionally unsupported",
+      "notes": "No user-facing frontend flow at this pin; reconsider before adding a screen.",
+      "line": 950
+    },
+    {
+      "name": "get_verified_price",
+      "access": "public",
+      "ui": "No mapped screen",
+      "status": "intentionally unsupported",
+      "notes": "No user-facing frontend flow at this pin; reconsider before adding a screen.",
+      "line": 972
+    },
+    {
+      "name": "get_verified_price_with_provenance",
+      "access": "public",
+      "ui": "No mapped screen",
+      "status": "intentionally unsupported",
+      "notes": "No user-facing frontend flow at this pin; reconsider before adding a screen.",
+      "line": 987
+    },
+    {
+      "name": "get_oracle_price_source_health",
+      "access": "public",
+      "ui": "No mapped screen",
+      "status": "intentionally unsupported",
+      "notes": "No user-facing frontend flow at this pin; reconsider before adding a screen.",
+      "line": 1002
+    },
+    {
+      "name": "is_twap_enabled",
+      "access": "public",
+      "ui": "No mapped screen",
+      "status": "intentionally unsupported",
+      "notes": "No user-facing frontend flow at this pin; reconsider before adding a screen.",
+      "line": 1015
+    },
+    {
+      "name": "set_twap_enabled",
+      "access": "public",
+      "ui": "No mapped screen",
+      "status": "intentionally unsupported",
+      "notes": "No user-facing frontend flow at this pin; reconsider before adding a screen.",
+      "line": 1022
+    },
+    {
+      "name": "get_twap_window",
+      "access": "public",
+      "ui": "No mapped screen",
+      "status": "intentionally unsupported",
+      "notes": "No user-facing frontend flow at this pin; reconsider before adding a screen.",
+      "line": 1032
+    },
+    {
+      "name": "set_twap_window",
+      "access": "public",
+      "ui": "No mapped screen",
+      "status": "intentionally unsupported",
+      "notes": "No user-facing frontend flow at this pin; reconsider before adding a screen.",
+      "line": 1040
+    },
+    {
+      "name": "record_twap_sample",
+      "access": "public",
+      "ui": "No mapped screen",
+      "status": "intentionally unsupported",
+      "notes": "No user-facing frontend flow at this pin; reconsider before adding a screen.",
+      "line": 1047
+    },
+    {
+      "name": "get_twap_price",
+      "access": "public",
+      "ui": "No mapped screen",
+      "status": "intentionally unsupported",
+      "notes": "No user-facing frontend flow at this pin; reconsider before adding a screen.",
+      "line": 1059
+    },
+    {
+      "name": "set_insurance_pool",
+      "access": "admin",
+      "ui": "No mapped screen",
+      "status": "admin-only via CLI",
+      "notes": "No user-facing frontend flow at this pin; reconsider before adding a screen.",
+      "line": 1078
+    },
+    {
+      "name": "get_insurance_pool",
+      "access": "public",
+      "ui": "No mapped screen",
+      "status": "intentionally unsupported",
+      "notes": "No user-facing frontend flow at this pin; reconsider before adding a screen.",
+      "line": 1088
+    },
+    {
+      "name": "add_token",
+      "access": "admin",
+      "ui": "Admin token controls",
+      "status": "supported",
+      "notes": "Frontend flow or read path; verify against deployed ABI.",
+      "line": 1106
+    },
+    {
+      "name": "remove_token",
+      "access": "admin",
+      "ui": "Admin token controls",
+      "status": "supported",
+      "notes": "Frontend flow or read path; verify against deployed ABI.",
+      "line": 1185
+    },
+    {
+      "name": "get_token_decimals",
+      "access": "public",
+      "ui": "Token selection",
+      "status": "supported",
+      "notes": "Frontend flow or read path; verify against deployed ABI.",
+      "line": 1225
+    },
+    {
+      "name": "audit_token_decimals",
+      "access": "public",
+      "ui": "No mapped screen",
+      "status": "intentionally unsupported",
+      "notes": "No user-facing frontend flow at this pin; reconsider before adding a screen.",
+      "line": 1245
+    },
+    {
+      "name": "correct_token_decimals",
+      "access": "admin",
+      "ui": "No mapped screen",
+      "status": "admin-only via CLI",
+      "notes": "No user-facing frontend flow at this pin; reconsider before adding a screen.",
+      "line": 1267
+    },
+    {
+      "name": "get_pending_payout",
+      "access": "public",
+      "ui": "No mapped screen",
+      "status": "planned",
+      "notes": "Tracked in [#1443](https://github.com/Invoice-Liquidity-Network/ILN-Frontend/issues/1443).",
+      "line": 1307
+    },
+    {
+      "name": "get_pending_refund_breakdown",
+      "access": "public",
+      "ui": "No mapped screen",
+      "status": "intentionally unsupported",
+      "notes": "No user-facing frontend flow at this pin; reconsider before adding a screen.",
+      "line": 1318
+    },
+    {
+      "name": "claim_pending_payout",
+      "access": "authenticated signer",
+      "ui": "No mapped screen",
+      "status": "planned",
+      "notes": "Tracked in [#1443](https://github.com/Invoice-Liquidity-Network/ILN-Frontend/issues/1443).",
+      "line": 1347
+    },
+    {
+      "name": "pause",
+      "access": "admin",
+      "ui": "No mapped screen",
+      "status": "admin-only via CLI",
+      "notes": "No user-facing frontend flow at this pin; reconsider before adding a screen.",
+      "line": 1378
+    },
+    {
+      "name": "unpause",
+      "access": "admin",
+      "ui": "No mapped screen",
+      "status": "admin-only via CLI",
+      "notes": "No user-facing frontend flow at this pin; reconsider before adding a screen.",
+      "line": 1404
+    },
+    {
+      "name": "initialize_multisig_admin",
+      "access": "public",
+      "ui": "No mapped screen",
+      "status": "planned",
+      "notes": "Tracked in [#1454](https://github.com/Invoice-Liquidity-Network/ILN-Frontend/issues/1454).",
+      "line": 1430
+    },
+    {
+      "name": "get_multisig_admin",
+      "access": "public",
+      "ui": "No mapped screen",
+      "status": "planned",
+      "notes": "Tracked in [#1454](https://github.com/Invoice-Liquidity-Network/ILN-Frontend/issues/1454).",
+      "line": 1440
+    },
+    {
+      "name": "get_multisig_proposal",
+      "access": "public",
+      "ui": "No mapped screen",
+      "status": "planned",
+      "notes": "Tracked in [#1454](https://github.com/Invoice-Liquidity-Network/ILN-Frontend/issues/1454).",
+      "line": 1446
+    },
+    {
+      "name": "propose_pause",
+      "access": "public",
+      "ui": "No mapped screen",
+      "status": "intentionally unsupported",
+      "notes": "No user-facing frontend flow at this pin; reconsider before adding a screen.",
+      "line": 1454
+    },
+    {
+      "name": "propose_unpause",
+      "access": "public",
+      "ui": "No mapped screen",
+      "status": "intentionally unsupported",
+      "notes": "No user-facing frontend flow at this pin; reconsider before adding a screen.",
+      "line": 1460
+    },
+    {
+      "name": "propose_remove_token",
+      "access": "public",
+      "ui": "No mapped screen",
+      "status": "intentionally unsupported",
+      "notes": "No user-facing frontend flow at this pin; reconsider before adding a screen.",
+      "line": 1466
+    },
+    {
+      "name": "propose_set_fee_rate",
+      "access": "public",
+      "ui": "No mapped screen",
+      "status": "intentionally unsupported",
+      "notes": "No user-facing frontend flow at this pin; reconsider before adding a screen.",
+      "line": 1476
+    },
+    {
+      "name": "propose_set_max_discount",
+      "access": "public",
+      "ui": "No mapped screen",
+      "status": "intentionally unsupported",
+      "notes": "No user-facing frontend flow at this pin; reconsider before adding a screen.",
+      "line": 1487
+    },
+    {
+      "name": "propose_update_multisig",
+      "access": "public",
+      "ui": "No mapped screen",
+      "status": "intentionally unsupported",
+      "notes": "No user-facing frontend flow at this pin; reconsider before adding a screen.",
+      "line": 1498
+    },
+    {
+      "name": "propose_rotate_signer",
+      "access": "public",
+      "ui": "No mapped screen",
+      "status": "intentionally unsupported",
+      "notes": "No user-facing frontend flow at this pin; reconsider before adding a screen.",
+      "line": 1516
+    },
+    {
+      "name": "get_pending_signer_rotation",
+      "access": "public",
+      "ui": "No mapped screen",
+      "status": "intentionally unsupported",
+      "notes": "No user-facing frontend flow at this pin; reconsider before adding a screen.",
+      "line": 1531
+    },
+    {
+      "name": "finalize_signer_rotation",
+      "access": "public",
+      "ui": "No mapped screen",
+      "status": "intentionally unsupported",
+      "notes": "No user-facing frontend flow at this pin; reconsider before adding a screen.",
+      "line": 1541
+    },
+    {
+      "name": "cancel_signer_rotation",
+      "access": "public",
+      "ui": "No mapped screen",
+      "status": "intentionally unsupported",
+      "notes": "No user-facing frontend flow at this pin; reconsider before adding a screen.",
+      "line": 1557
+    },
+    {
+      "name": "sign_proposal",
+      "access": "public",
+      "ui": "No mapped screen",
+      "status": "intentionally unsupported",
+      "notes": "No user-facing frontend flow at this pin; reconsider before adding a screen.",
+      "line": 1571
+    },
+    {
+      "name": "execute_proposal",
+      "access": "public",
+      "ui": "No mapped screen",
+      "status": "intentionally unsupported",
+      "notes": "No user-facing frontend flow at this pin; reconsider before adding a screen.",
+      "line": 1578
+    },
+    {
+      "name": "upgrade",
+      "access": "admin",
+      "ui": "No mapped screen",
+      "status": "admin-only via CLI",
+      "notes": "No user-facing frontend flow at this pin; reconsider before adding a screen.",
+      "line": 1716
+    },
+    {
+      "name": "get_recent_admin_actions",
+      "access": "public",
+      "ui": "No mapped screen",
+      "status": "planned",
+      "notes": "Tracked in [#1458](https://github.com/Invoice-Liquidity-Network/ILN-Frontend/issues/1458).",
+      "line": 1752
+    },
+    {
+      "name": "get_storage_version",
+      "access": "public",
+      "ui": "No mapped screen",
+      "status": "intentionally unsupported",
+      "notes": "No user-facing frontend flow at this pin; reconsider before adding a screen.",
+      "line": 1760
+    },
+    {
+      "name": "migrate",
+      "access": "admin",
+      "ui": "No mapped screen",
+      "status": "admin-only via CLI",
+      "notes": "No user-facing frontend flow at this pin; reconsider before adding a screen.",
+      "line": 1777
+    },
+    {
+      "name": "rehearse_rollback",
+      "access": "admin",
+      "ui": "No mapped screen",
+      "status": "admin-only via CLI",
+      "notes": "No user-facing frontend flow at this pin; reconsider before adding a screen.",
+      "line": 1867
+    },
+    {
+      "name": "update_fee_tiers",
+      "access": "admin",
+      "ui": "No mapped screen",
+      "status": "admin-only via CLI",
+      "notes": "No user-facing frontend flow at this pin; reconsider before adding a screen.",
+      "line": 1906
+    },
+    {
+      "name": "get_fee_tiers",
+      "access": "public",
+      "ui": "No mapped screen",
+      "status": "planned",
+      "notes": "Tracked in [#1490](https://github.com/Invoice-Liquidity-Network/ILN-Frontend/issues/1490).",
+      "line": 1935
+    },
+    {
+      "name": "get_contract_stats",
+      "access": "public",
+      "ui": "No mapped screen",
+      "status": "intentionally unsupported",
+      "notes": "No user-facing frontend flow at this pin; reconsider before adding a screen.",
+      "line": 1974
+    },
+    {
+      "name": "get_outstanding_principal",
+      "access": "public",
+      "ui": "No mapped screen",
+      "status": "intentionally unsupported",
+      "notes": "No user-facing frontend flow at this pin; reconsider before adding a screen.",
+      "line": 1987
+    },
+    {
+      "name": "is_paused",
+      "access": "public",
+      "ui": "No mapped screen",
+      "status": "intentionally unsupported",
+      "notes": "No user-facing frontend flow at this pin; reconsider before adding a screen.",
+      "line": 1997
+    },
+    {
+      "name": "get_protocol_status",
+      "access": "public",
+      "ui": "Admin health dashboard",
+      "status": "supported",
+      "notes": "Frontend builder or read call is present; verify behavior against the deployed ABI.",
+      "line": 2009
+    },
+    {
+      "name": "list_invoices_by_submitter",
+      "access": "public",
+      "ui": "Freelancer dashboard",
+      "status": "supported",
+      "notes": "Frontend builder or read call is present; verify behavior against the deployed ABI.",
+      "line": 2057
+    },
+    {
+      "name": "list_invoices_by_lp",
+      "access": "public",
+      "ui": "LP dashboard",
+      "status": "supported",
+      "notes": "Frontend builder or read call is present; verify behavior against the deployed ABI.",
+      "line": 2094
+    },
+    {
+      "name": "submit_invoice",
+      "access": "public",
+      "ui": "Freelancer invoice form",
+      "status": "supported",
+      "notes": "Frontend flow or read path; verify against deployed ABI.",
+      "line": 2129
+    },
+    {
+      "name": "update_invoice",
+      "access": "public",
+      "ui": "Invoice editor",
+      "status": "supported",
+      "notes": "Frontend builder or read call is present; verify behavior against the deployed ABI.",
+      "line": 2246
+    },
+    {
+      "name": "convert_invoice_token",
+      "access": "public",
+      "ui": "Invoice token change modal",
+      "status": "supported",
+      "notes": "Frontend builder or read call is present; verify behavior against the deployed ABI.",
+      "line": 2326
+    },
+    {
+      "name": "preview_token_conversion",
+      "access": "public",
+      "ui": "No mapped screen",
+      "status": "intentionally unsupported",
+      "notes": "No user-facing frontend flow at this pin; reconsider before adding a screen.",
+      "line": 2411
+    },
+    {
+      "name": "submit_invoices_batch",
+      "access": "public",
+      "ui": "No mapped screen",
+      "status": "intentionally unsupported",
+      "notes": "No user-facing frontend flow at this pin; reconsider before adding a screen.",
+      "line": 2473
+    },
+    {
+      "name": "get_referral_stats",
+      "access": "public",
+      "ui": "Referral dashboard",
+      "status": "supported",
+      "notes": "Frontend builder or read call is present; verify behavior against the deployed ABI.",
+      "line": 2594
+    },
+    {
+      "name": "join_fund_queue",
+      "access": "public",
+      "ui": "No mapped screen",
+      "status": "planned",
+      "notes": "Tracked in [#1492](https://github.com/Invoice-Liquidity-Network/ILN-Frontend/issues/1492).",
+      "line": 2619
+    },
+    {
+      "name": "resolve_fund_queue",
+      "access": "public",
+      "ui": "No mapped screen",
+      "status": "intentionally unsupported",
+      "notes": "No user-facing frontend flow at this pin; reconsider before adding a screen.",
+      "line": 2735
+    },
+    {
+      "name": "recover_fund_queue",
+      "access": "public",
+      "ui": "No mapped screen",
+      "status": "intentionally unsupported",
+      "notes": "No user-facing frontend flow at this pin; reconsider before adding a screen.",
+      "line": 2932
+    },
+    {
+      "name": "get_fund_queue_ttl_margins",
+      "access": "public",
+      "ui": "No mapped screen",
+      "status": "intentionally unsupported",
+      "notes": "No user-facing frontend flow at this pin; reconsider before adding a screen.",
+      "line": 3002
+    },
+    {
+      "name": "fund_invoice",
+      "access": "public",
+      "ui": "LP funding flow",
+      "status": "supported",
+      "notes": "Frontend flow or read path; verify against deployed ABI.",
+      "line": 3024
+    },
+    {
+      "name": "get_funding_allocation",
+      "access": "public",
+      "ui": "No mapped screen",
+      "status": "planned",
+      "notes": "Tracked in [#1497](https://github.com/Invoice-Liquidity-Network/ILN-Frontend/issues/1497).",
+      "line": 3348
+    },
+    {
+      "name": "transfer_invoice",
+      "access": "public",
+      "ui": "No mapped screen",
+      "status": "planned",
+      "notes": "Tracked in [#1493](https://github.com/Invoice-Liquidity-Network/ILN-Frontend/issues/1493).",
+      "line": 3395
+    },
+    {
+      "name": "transfer_lp_position",
+      "access": "authenticated signer",
+      "ui": "LP transfer modal",
+      "status": "supported",
+      "notes": "Frontend builder or read call is present; verify behavior against the deployed ABI.",
+      "line": 3454
+    },
+    {
+      "name": "cancel_invoice",
+      "access": "public",
+      "ui": "No mapped screen",
+      "status": "intentionally unsupported",
+      "notes": "No user-facing frontend flow at this pin; reconsider before adding a screen.",
+      "line": 3527
+    },
+    {
+      "name": "expire_invoice",
+      "access": "public",
+      "ui": "No mapped screen",
+      "status": "planned",
+      "notes": "Tracked in [#1457](https://github.com/Invoice-Liquidity-Network/ILN-Frontend/issues/1457).",
+      "line": 3609
+    },
+    {
+      "name": "mark_paid",
+      "access": "public",
+      "ui": "Payer dashboard",
+      "status": "supported",
+      "notes": "Frontend flow or read path; verify against deployed ABI.",
+      "line": 3660
+    },
+    {
+      "name": "quote_settlement",
+      "access": "public",
+      "ui": "No mapped screen",
+      "status": "planned",
+      "notes": "Tracked in [#1444](https://github.com/Invoice-Liquidity-Network/ILN-Frontend/issues/1444).",
+      "line": 3900
+    },
+    {
+      "name": "claim_yield",
+      "access": "public",
+      "ui": "No mapped screen",
+      "status": "intentionally unsupported",
+      "notes": "No user-facing frontend flow at this pin; reconsider before adding a screen.",
+      "line": 3956
+    },
+    {
+      "name": "claim_default",
+      "access": "public",
+      "ui": "LP dashboard",
+      "status": "supported",
+      "notes": "Frontend flow or read path; verify against deployed ABI.",
+      "line": 4002
+    },
+    {
+      "name": "appeal_default",
+      "access": "public",
+      "ui": "Payer dashboard",
+      "status": "supported",
+      "notes": "Frontend flow or read path; verify against deployed ABI.",
+      "line": 4167
+    },
+    {
+      "name": "resolve_appeal",
+      "access": "admin",
+      "ui": "No mapped screen",
+      "status": "planned",
+      "notes": "Tracked in [#1455](https://github.com/Invoice-Liquidity-Network/ILN-Frontend/issues/1455).",
+      "line": 4252
+    },
+    {
+      "name": "dispute_invoice",
+      "access": "public",
+      "ui": "Invoice dispute modal",
+      "status": "supported",
+      "notes": "Frontend flow or read path; verify against deployed ABI.",
+      "line": 4322
+    },
+    {
+      "name": "resolve_dispute",
+      "access": "admin",
+      "ui": "No mapped screen",
+      "status": "planned",
+      "notes": "Tracked in [#1455](https://github.com/Invoice-Liquidity-Network/ILN-Frontend/issues/1455).",
+      "line": 4403
+    },
+    {
+      "name": "auto_resolve_dispute",
+      "access": "public",
+      "ui": "No mapped screen",
+      "status": "planned",
+      "notes": "Tracked in [#1456](https://github.com/Invoice-Liquidity-Network/ILN-Frontend/issues/1456).",
+      "line": 4531
+    },
+    {
+      "name": "update_config",
+      "access": "public",
+      "ui": "No mapped screen",
+      "status": "intentionally unsupported",
+      "notes": "No user-facing frontend flow at this pin; reconsider before adding a screen.",
+      "line": 4593
+    },
+    {
+      "name": "get_config",
+      "access": "public",
+      "ui": "No mapped screen",
+      "status": "intentionally unsupported",
+      "notes": "No user-facing frontend flow at this pin; reconsider before adding a screen.",
+      "line": 4632
+    },
+    {
+      "name": "payer_score",
+      "access": "public",
+      "ui": "Payer reputation display",
+      "status": "supported",
+      "notes": "Frontend builder or read call is present; verify behavior against the deployed ABI.",
+      "line": 4638
+    },
+    {
+      "name": "lp_score",
+      "access": "public",
+      "ui": "No mapped screen",
+      "status": "intentionally unsupported",
+      "notes": "No user-facing frontend flow at this pin; reconsider before adding a screen.",
+      "line": 4646
+    },
+    {
+      "name": "get_top_payers",
+      "access": "public",
+      "ui": "Leaderboard",
+      "status": "supported",
+      "notes": "Frontend builder or read call is present; verify behavior against the deployed ABI.",
+      "line": 4656
+    },
+    {
+      "name": "get_reputation",
+      "access": "public",
+      "ui": "Reputation display",
+      "status": "supported",
+      "notes": "Frontend builder or read call is present; verify behavior against the deployed ABI.",
+      "line": 4666
+    },
+    {
+      "name": "min_payer_reputation",
+      "access": "public",
+      "ui": "No mapped screen",
+      "status": "intentionally unsupported",
+      "notes": "No user-facing frontend flow at this pin; reconsider before adding a screen.",
+      "line": 4675
+    },
+    {
+      "name": "set_min_payer_reputation",
+      "access": "admin",
+      "ui": "No mapped screen",
+      "status": "admin-only via CLI",
+      "notes": "No user-facing frontend flow at this pin; reconsider before adding a screen.",
+      "line": 4692
+    },
+    {
+      "name": "max_invoice_amount",
+      "access": "public",
+      "ui": "Invoice submission limits",
+      "status": "supported",
+      "notes": "Frontend builder or read call is present; verify behavior against the deployed ABI.",
+      "line": 4725
+    },
+    {
+      "name": "set_max_invoice_amount",
+      "access": "admin",
+      "ui": "No mapped screen",
+      "status": "admin-only via CLI",
+      "notes": "No user-facing frontend flow at this pin; reconsider before adding a screen.",
+      "line": 4742
+    },
+    {
+      "name": "token_volume_cap",
+      "access": "public",
+      "ui": "Invoice submission limits",
+      "status": "supported",
+      "notes": "Frontend builder or read call is present; verify behavior against the deployed ABI.",
+      "line": 4771
+    },
+    {
+      "name": "set_token_volume_cap",
+      "access": "admin",
+      "ui": "No mapped screen",
+      "status": "admin-only via CLI",
+      "notes": "No user-facing frontend flow at this pin; reconsider before adding a screen.",
+      "line": 4789
+    },
+    {
+      "name": "suggested_discount_rate",
+      "access": "public",
+      "ui": "No mapped screen",
+      "status": "planned",
+      "notes": "Tracked in [#1494](https://github.com/Invoice-Liquidity-Network/ILN-Frontend/issues/1494).",
+      "line": 4829
+    },
+    {
+      "name": "get_invoice",
+      "access": "public",
+      "ui": "Invoice detail",
+      "status": "supported",
+      "notes": "Frontend builder or read call is present; verify behavior against the deployed ABI.",
+      "line": 4849
+    },
+    {
+      "name": "get_invoice_lifecycle_timestamps",
+      "access": "public",
+      "ui": "No mapped screen",
+      "status": "intentionally unsupported",
+      "notes": "No user-facing frontend flow at this pin; reconsider before adding a screen.",
+      "line": 4866
+    },
+    {
+      "name": "get_invoice_count",
+      "access": "public",
+      "ui": "Invoice listings",
+      "status": "supported",
+      "notes": "Frontend builder or read call is present; verify behavior against the deployed ABI.",
+      "line": 4874
+    },
+    {
+      "name": "query_nft_metadata",
+      "access": "public",
+      "ui": "No mapped screen",
+      "status": "intentionally unsupported",
+      "notes": "No user-facing frontend flow at this pin; reconsider before adding a screen.",
+      "line": 4884
+    },
+    {
+      "name": "query_nft_owner",
+      "access": "public",
+      "ui": "No mapped screen",
+      "status": "intentionally unsupported",
+      "notes": "No user-facing frontend flow at this pin; reconsider before adding a screen.",
+      "line": 4894
+    }
+  ]
+}
