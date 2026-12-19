@@ -128,13 +128,13 @@ describe('SubmitInvoiceForm — submission, referral & redirect (#11)', () => {
     submitInvoiceTransaction.mockResolvedValue({ invoiceId: 7n, txHash: 'abc123' });
     render(<SubmitInvoiceForm />);
 
-    fireEvent.change(screen.getByPlaceholderText('e.g. ILN-FRIEND'), {
-      target: { value: 'ILN-FRIEND' },
+    fireEvent.change(screen.getByPlaceholderText('e.g. 1A2B3C4D'), {
+      target: { value: '1a2b3c4d' },
     });
     advanceToReviewAndSubmit();
 
     await screen.findByText('#7');
-    expect(localStorage.getItem('iln-referral-7')).toBe('ILN-FRIEND');
+    expect(localStorage.getItem('iln-referral-7')).toBe('1A2B3C4D');
   });
 
   it('redirects to the new invoice detail page after a successful submit', async () => {

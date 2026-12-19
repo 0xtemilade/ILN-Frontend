@@ -11,11 +11,12 @@ import { useApprovedTokens } from '@/hooks/useApprovedTokens';
 import { useTransactionPreview } from '@/hooks/useTransactionPreview';
 import { applyInvoiceFilters, useInvoiceFilters } from '@/hooks/useInvoiceFilters';
 import { getAllInvoices, submitInvoice, Invoice } from '@/utils/soroban';
-import { formatUSDC, formatAddress, formatDate } from '@/utils/format';
+import { formatUSDC, formatAddress } from '@/utils/format';
 import { rpc, TransactionBuilder } from '@stellar/stellar-sdk';
 import { RPC_URL, NETWORK_PASSPHRASE } from '@/constants';
 import { paginate, pageCountFor } from '@/utils/pagination';
 import { ExportButton } from '@/components/ExportButton';
+import { formatDueDate, toUnixTimestamp } from '@/utils/dates';
 
 const server = new rpc.Server(RPC_URL);
 
@@ -158,7 +159,7 @@ function FreelancerPageContent() {
     }
     if (!form.dueDate) {
       next.dueDate = t('freelancer.validation.dueDateRequired');
-    } else if (new Date(form.dueDate) <= new Date()) {
+    } else if ((toUnixTimestamp(form.dueDate) ?? 0) * 1000 <= Date.now()) {
       next.dueDate = t('freelancer.validation.dueDateFuture');
     }
     const rate = parseFloat(form.discountRate);
@@ -185,7 +186,7 @@ function FreelancerPageContent() {
       const amountStroops = BigInt(
         Math.round(parseFloat(form.amount) * 10 ** (defaultToken?.decimals ?? 6))
       );
-      const dueDateUnix = Math.floor(new Date(form.dueDate).getTime() / 1000);
+      const dueDateUnix = toUnixTimestamp(form.dueDate)!; // validate() has checked it
       const discountBps = Math.round(parseFloat(form.discountRate) * 100);
 
       const { tx } = await submitInvoice({
@@ -434,6 +435,9 @@ function FreelancerPageContent() {
                           errors.dueDate ? 'border-error' : 'border-outline-variant/30'
                         }`}
                       />
+                      <p className="mt-1 text-xs text-on-surface-variant">
+                        {t('freelancer.submit.dueDateHelp')}
+                      </p>
                       {errors.dueDate && (
                         <p className="text-error text-xs mt-1.5 flex items-center gap-1">
                           <span className="material-symbols-outlined text-sm">error</span>
@@ -511,7 +515,7 @@ function FreelancerPageContent() {
                               {t('freelancer.submit.preview.due')}
                             </p>
                             <p className="font-bold mt-0.5">
-                              {new Date(form.dueDate).toLocaleDateString(getLocale())}
+                              {formatDueDate(toUnixTimestamp(form.dueDate) ?? 0, getLocale())}
                             </p>
                           </div>
                         )}
@@ -675,7 +679,7 @@ function FreelancerPageContent() {
                               </span>
                             </td>
                             <td className="px-6 py-5 text-sm whitespace-nowrap">
-                              {formatDate(inv.due_date)}
+                              {formatDueDate(inv.due_date)}
                             </td>
                             <td className="px-6 py-5 whitespace-nowrap">
                               <StatusBadge status={inv.status} />

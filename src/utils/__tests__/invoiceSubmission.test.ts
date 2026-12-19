@@ -118,7 +118,7 @@ describe('toUnixTimestamp', () => {
   it('returns a finite unix timestamp (seconds) for a valid date', () => {
     const result = toUnixTimestamp('2030-06-15');
     expect(result).not.toBeNull();
-    const expected = Math.floor(new Date(2030, 5, 15, 0, 0, 0, 0).getTime() / 1000);
+    const expected = Math.floor(Date.UTC(2030, 5, 15, 23, 59, 59) / 1000);
     expect(result).toBe(expected);
   });
 });
@@ -257,19 +257,9 @@ describe('validateInvoiceForm', () => {
 
   it('accepts a due date exactly 365 days out', () => {
     const nowInSeconds = Math.floor(new Date(2026, 0, 1, 0, 0, 0, 0).getTime() / 1000);
-    const dueDate = new Date(2026, 0, 1, 0, 0, 0, 0);
-    dueDate.setDate(dueDate.getDate() + 365);
-    const year = dueDate.getFullYear();
-    const month = `${dueDate.getMonth() + 1}`.padStart(2, '0');
-    const day = `${dueDate.getDate()}`.padStart(2, '0');
+    const lastDay = new Date((nowInSeconds + 365 * 24 * 60 * 60) * 1000).toISOString().slice(0, 10);
 
-    const errors = validateInvoiceForm(
-      values({ dueDate: `${year}-${month}-${day}` }),
-      true,
-      7,
-      'USDC',
-      nowInSeconds
-    );
+    const errors = validateInvoiceForm(values({ dueDate: lastDay }), true, 7, 'USDC', nowInSeconds);
     expect(errors.dueDate).toBeUndefined();
   });
 

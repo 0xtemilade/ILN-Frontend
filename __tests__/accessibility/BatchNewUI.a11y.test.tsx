@@ -106,7 +106,7 @@ const mockHealth = {
   oracleLastUpdatedAt: Math.floor(Date.now() / 1000) - 600,
   contractVersion: 'testnet:CD3TE3IA',
   upgradeWindowStartsAt: Math.floor(Date.now() / 1000) + 3 * 86_400,
-  treasuryBalanceXlm: 123.45,
+  treasuryBalanceStroops: 1_234_500_000n,
 };
 
 beforeEach(() => {

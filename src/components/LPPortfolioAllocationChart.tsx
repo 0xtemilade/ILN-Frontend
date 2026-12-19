@@ -3,16 +3,32 @@
 import React, { useMemo } from 'react';
 import { ResponsiveContainer, PieChart, Pie, Cell, Tooltip } from 'recharts';
 import { formatTokenAmount, formatUSD } from '@/utils/format';
-import { calculateTokenAllocations, TokenYieldMetrics } from '@/utils/per-token-yield';
+import {
+  calculateTokenAllocations,
+  type TokenPrices,
+  TokenYieldMetrics,
+} from '@/utils/per-token-yield';
 
 const CHART_COLORS = ['#0ea5e9', '#f97316', '#14b8a6', '#8b5cf6', '#f59e0b'];
 
 interface LPPortfolioAllocationChartProps {
   metrics: TokenYieldMetrics[];
+  prices: TokenPrices;
 }
 
-export default function LPPortfolioAllocationChart({ metrics }: LPPortfolioAllocationChartProps) {
-  const allocation = useMemo(() => calculateTokenAllocations(metrics), [metrics]);
+export default function LPPortfolioAllocationChart({
+  metrics,
+  prices,
+}: LPPortfolioAllocationChartProps) {
+  const allocation = useMemo(() => calculateTokenAllocations(metrics, prices), [metrics, prices]);
+
+  if (!allocation) {
+    return (
+      <p className="rounded-2xl border border-outline-variant/10 bg-surface-container-lowest p-6 text-sm text-on-surface-variant">
+        Portfolio allocation is unavailable until live prices load.
+      </p>
+    );
+  }
 
   if (allocation.length === 0) {
     return null;

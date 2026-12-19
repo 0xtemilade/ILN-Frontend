@@ -60,14 +60,14 @@ describe('fetchProtocolHealth', () => {
       { id: 5, status: 'Passed' },
       { id: 6, status: 'Rejected' },
     ]);
-    getNativeXlmBalanceMock.mockResolvedValue(500);
+    getNativeXlmBalanceMock.mockResolvedValue(5_000_000_000n);
 
     const health = await fetchProtocolHealth();
 
     expect(health.disputedInvoices).toHaveLength(1);
     expect(health.pendingProposals).toHaveLength(2);
     expect(health.readyProposals.map((p) => p.id)).toEqual([3, 5]);
-    expect(health.treasuryBalanceXlm).toBe(500);
+    expect(health.treasuryBalanceStroops).toBe(5_000_000_000n);
     expect(health.paused).toBe(false);
   });
 
@@ -77,7 +77,7 @@ describe('fetchProtocolHealth', () => {
     getNativeXlmBalanceMock.mockRejectedValue(new Error('rpc down'));
 
     const health = await fetchProtocolHealth();
-    expect(health.treasuryBalanceXlm).toBe(0);
+    expect(health.treasuryBalanceStroops).toBe(0n);
   });
 });
 
@@ -85,7 +85,7 @@ describe('setProtocolPaused / fetchProtocolHealth interplay', () => {
   it('persists the paused flag across calls', async () => {
     getAllInvoicesMock.mockResolvedValue([]);
     fetchProposalsMock.mockResolvedValue([]);
-    getNativeXlmBalanceMock.mockResolvedValue(0);
+    getNativeXlmBalanceMock.mockResolvedValue(0n);
 
     const result = await setProtocolPaused(true, GOVERNANCE_ADMIN_ADDRESS, vi.fn());
     expect(result.paused).toBe(true);

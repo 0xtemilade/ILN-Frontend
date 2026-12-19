@@ -18,9 +18,10 @@ import InvoiceNftCard from '@/components/InvoiceNftCard';
 import LPWhitelistManager from '@/components/invoices/LPWhitelistManager';
 import { useWallet } from '@/context/WalletContext';
 import { useApprovedTokens } from '@/hooks/useApprovedTokens';
-import { formatAddress, formatDate, formatUSDC } from '@/utils/format';
+import { formatAddress, formatUSDC } from '@/utils/format';
 import { getInvoice, type Invoice } from '@/utils/soroban';
 import { NEXT_PUBLIC_NFT_ENABLED } from '@/constants';
+import { formatDueDate } from '@/utils/dates';
 
 type LoadState = 'loading' | 'success' | 'error';
 
@@ -118,7 +119,7 @@ export default function InvoiceDetailPage({ params }: { params: Promise<{ id: st
                 data={{
                   tokenSymbol,
                   amountFormatted: formatUSDC(invoice.amount),
-                  dueDateFormatted: formatDate(invoice.due_date),
+                  dueDateFormatted: formatDueDate(invoice.due_date),
                   source: 'Stellar Soroban invoice contract',
                   asOfLedger: invoice.asOfLedger,
                 }}
@@ -235,7 +236,7 @@ export default function InvoiceDetailPage({ params }: { params: Promise<{ id: st
               ) : null}
               <DetailRow label="Face value" value={formatUSDC(invoice.amount)} strong />
               <DetailRow label="Discount" value={`${(invoice.discount_rate / 100).toFixed(2)}%`} />
-              <DetailRow label="Due date" value={formatDate(invoice.due_date)} />
+              <DetailRow label="Due date" value={formatDueDate(invoice.due_date)} />
             </dl>
           </article>
 

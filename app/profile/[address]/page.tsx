@@ -21,6 +21,7 @@ import { DecayWarningBanner } from '@/components/DecayWarningBanner';
 import GovernanceActivity from '@/components/GovernanceActivity';
 import Skeleton from '@/components/ui/Skeleton';
 import PageHeader from '@/components/PageHeader';
+import { formatDueDate } from '@/utils/dates';
 
 interface ScoreHistoryPoint {
   period: string;
@@ -153,7 +154,9 @@ export default function ProfilePage() {
   const lastActiveLabel = loading
     ? 'Loading...'
     : lastActiveInvoice
-      ? formatDate(lastActiveInvoice.funded_at ?? lastActiveInvoice.due_date)
+      ? lastActiveInvoice.funded_at
+        ? formatDate(lastActiveInvoice.funded_at)
+        : formatDueDate(lastActiveInvoice.due_date)
       : 'No activity yet';
 
   return (

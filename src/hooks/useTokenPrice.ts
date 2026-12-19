@@ -104,6 +104,8 @@ function snapshot(symbols: string[]): Record<string, number | null> {
 export interface UseTokenPricesResult {
   /** USD price per 1 token keyed by symbol; null when unknown / never fetched. */
   prices: Record<string, number | null>;
+  /** When the oldest returned price was fetched (epoch ms); null if none. */
+  updatedAt: number | null;
   /** True only while fetching with no cached value yet to display. */
   isLoading: boolean;
   /** Force a refresh regardless of cache freshness. */
@@ -130,6 +132,12 @@ export function useTokenPrices(symbols: string[] = SUPPORTED_TOKENS): UseTokenPr
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `version` forces a recompute after refreshes.
     [key, version]
   );
+
+  const fetchTimes = (key ? key.split(',') : []).flatMap((symbol) => {
+    const entry = priceCache.get(coinGeckoId(symbol) ?? '');
+    return entry ? [entry.fetchedAt] : [];
+  });
+  const updatedAt = fetchTimes.length ? Math.min(...fetchTimes) : null;
 
   useEffect(() => {
     const supported = (key ? key.split(',') : []).filter((symbol) => coinGeckoId(symbol));
@@ -171,7 +179,7 @@ export function useTokenPrices(symbols: string[] = SUPPORTED_TOKENS): UseTokenPr
       .finally(() => setVersion((v) => v + 1));
   }, []);
 
-  return { prices, isLoading, refresh };
+  return { prices, updatedAt, isLoading, refresh };
 }
 
 export interface UseTokenPriceResult {

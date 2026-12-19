@@ -3,6 +3,9 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, act } from '@testing-library/react';
 import DueDateCountdown from '@/components/DueDateCountdown';
 
+const ledger = vi.hoisted(() => ({ offsetMs: 0 }));
+vi.mock('@/hooks/useLedgerClock', () => ({ useLedgerClockOffset: () => ledger.offsetMs }));
+
 describe('DueDateCountdown', () => {
   beforeEach(() => {
     vi.useFakeTimers();
@@ -20,6 +23,13 @@ describe('DueDateCountdown', () => {
     const dueDate = BigInt(Math.floor(now + dueDateOffsetSeconds));
     return render(<DueDateCountdown dueDate={dueDate} {...props} />);
   };
+
+  it('counts down against ledger time', () => {
+    ledger.offsetMs = 2 * 60 * 60 * 1000;
+    renderComponent(3600);
+    expect(screen.getByRole('button', { name: /Due date:.*UTC/ })).toHaveTextContent('Expired');
+    ledger.offsetMs = 0;
+  });
 
   describe('Time formatting and threshold logic', () => {
     it("displays '> 7 days' format in green for dates more than 7 days away", () => {

@@ -55,12 +55,12 @@ describe('SubmitInvoiceForm Referral Pre-fill', () => {
   });
 
   it('pre-fills the referral code field when ref query param is present', async () => {
-    (useSearchParams as any).mockReturnValue(new URLSearchParams('?ref=TESTCODE'));
+    (useSearchParams as any).mockReturnValue(new URLSearchParams('?ref=ABCD1234'));
 
     render(<SubmitInvoiceForm />);
 
-    const referralInput = screen.getByPlaceholderText(/e.g. ILN-FRIEND/i) as HTMLInputElement;
-    expect(referralInput.value).toBe('TESTCODE');
+    const referralInput = screen.getByPlaceholderText(/e.g. 1A2B3C4D/i) as HTMLInputElement;
+    expect(referralInput.value).toBe('ABCD1234');
   });
 
   it('leaves referral code field empty when no ref param is present', () => {
@@ -68,7 +68,16 @@ describe('SubmitInvoiceForm Referral Pre-fill', () => {
 
     render(<SubmitInvoiceForm />);
 
-    const referralInput = screen.getByPlaceholderText(/e.g. ILN-FRIEND/i) as HTMLInputElement;
+    const referralInput = screen.getByPlaceholderText(/e.g. 1A2B3C4D/i) as HTMLInputElement;
     expect(referralInput.value).toBe('');
+  });
+
+  it('drops an invalid ref param and shows a dismissible notice', () => {
+    // `as any`: the mocked Next.js hook is typed as the real one, which has no mockReturnValue.
+    (useSearchParams as any).mockReturnValue(new URLSearchParams('?ref=not-a-code'));
+    render(<SubmitInvoiceForm />);
+
+    expect(screen.getByPlaceholderText(/e.g. 1A2B3C4D/i)).toHaveValue('');
+    expect(screen.getByRole('button', { name: 'Dismiss' })).toBeInTheDocument();
   });
 });

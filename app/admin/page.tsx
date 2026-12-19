@@ -20,6 +20,7 @@ import {
 } from '@/utils/admin-health';
 import AdminActionHistoryPanel from '@/components/AdminActionHistoryPanel';
 import { logAdminAction } from '@/lib/auditLog';
+import { formatAmountFromUnits } from '@/utils/invoiceSubmission';
 
 const REFRESH_INTERVAL_MS = 30_000;
 
@@ -481,9 +482,7 @@ export default function AdminHealthDashboard() {
                 />
                 <MetricPanel
                   title="Treasury Balance"
-                  value={`${health.treasuryBalanceXlm.toLocaleString(undefined, {
-                    maximumFractionDigits: 2,
-                  })} XLM`}
+                  value={`${formatAmountFromUnits(health.treasuryBalanceStroops)} XLM`}
                   detail="Native XLM balance for the configured admin treasury account."
                 />
               </div>

@@ -9,7 +9,7 @@ import { useWallet } from '@/context/WalletContext';
 import { useApprovedTokens } from '@/hooks/useApprovedTokens';
 import { useTransaction } from '@/hooks/useTransaction';
 import { APPEAL_WINDOW_LEDGERS, formatLedgerWindow, hashEvidence } from '@/utils/evidence';
-import { formatAddress, formatDate, formatTokenAmount } from '@/utils/format';
+import { formatAddress, formatTokenAmount } from '@/utils/format';
 import {
   Invoice,
   appealDefault,
@@ -17,6 +17,7 @@ import {
   markPaid,
   submitSignedTransaction,
 } from '@/utils/soroban';
+import { formatDueDate } from '@/utils/dates';
 
 type PayerTab = 'Outstanding' | 'Settled' | 'Pending' | 'Disputed';
 
@@ -52,7 +53,7 @@ function disputeMeta(invoice: Invoice) {
   return {
     evidenceHash: `0x${id}evidence${id}`.padEnd(18, '0'),
     voteLink: `/governance/${Number(invoice.id) || 1}`,
-    disputeDate: formatDate(invoice.due_date),
+    disputeDate: formatDueDate(invoice.due_date),
     timeout: expired ? 'Expired' : '2d 8h remaining',
     ruling: expired
       ? 'Ruling: Dismissed'
@@ -428,7 +429,7 @@ function PayerDashboardContent() {
                           {token ? <TokenIcon token={token} /> : 'TOKEN'}
                         </td>
                         <td className="px-6 py-5">
-                          <div>{formatDate(invoice.due_date)}</div>
+                          <div>{formatDueDate(invoice.due_date)}</div>
                           {isOverdue(invoice) && (
                             <div className="text-xs font-semibold text-red-600">Overdue</div>
                           )}

@@ -9,6 +9,7 @@ import { formatTokenAmount } from '@/utils/format';
 import { checkRateLimit, getClientKey } from '@/lib/rate-limit';
 import { verifySessionToken } from '@/lib/auth/verifySessionToken';
 import { generateNonce, sign } from '@/lib/reminders/unsubscribe-token';
+import { formatDueDate } from '@/utils/dates';
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const MAX_EMAIL_LENGTH = 320;
@@ -192,7 +193,7 @@ export async function GET(req: NextRequest) {
           if (!alreadySent) {
             const tokenMeta = await getTokenMetadata(inv.token || '');
             const formattedAmount = formatTokenAmount(inv.amount, tokenMeta);
-            const formattedDate = new Date(dueDate * 1000).toLocaleDateString();
+            const formattedDate = formatDueDate(dueDate, 'en-US', { dateStyle: 'long' });
 
             const baseUrl = process.env.NEXT_PUBLIC_APP_URL || 'https://app.iln.finance';
             const payerLink = `${baseUrl}/payer`;

@@ -2,7 +2,8 @@
 
 import { useRef, useState, useCallback, useMemo } from 'react';
 import { QRCodeCanvas, QRCodeSVG } from 'qrcode.react';
-import { formatAddress, formatDate, formatUSDC } from '@/utils/format';
+import { formatAddress, formatUSDC } from '@/utils/format';
+import { formatDueDate } from '@/utils/dates';
 
 /**
  * Modal for generating, downloading, copying, and printing an invoice payment QR code.
@@ -175,7 +176,7 @@ export default function InvoiceQRModal({
     const qrDataUrl = canvasEl?.toDataURL('image/png') || '';
     const safeInvoiceId = escapeHtml(invoiceId.toString());
     const safeAmount = escapeHtml(formatUSDC(amount));
-    const safeDueDate = escapeHtml(formatDate(dueDate));
+    const safeDueDate = escapeHtml(formatDueDate(dueDate));
     const safeFreelancer = escapeHtml(formatAddress(freelancer));
     const safePayUrl = escapeHtml(payUrl);
     const trustLabel = validation.isSigned
@@ -403,7 +404,7 @@ export default function InvoiceQRModal({
               </div>
               <div className="flex justify-between">
                 <span className="text-on-surface-variant font-medium">Due</span>
-                <span className="font-semibold">{formatDate(dueDate)}</span>
+                <span className="font-semibold">{formatDueDate(dueDate)}</span>
               </div>
               <div className="flex justify-between">
                 <span className="text-on-surface-variant font-medium">Freelancer</span>

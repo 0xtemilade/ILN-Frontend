@@ -1,5 +1,8 @@
 import { StrKey } from '@stellar/stellar-sdk';
+import { toUnixTimestamp } from '@/utils/dates';
 import { getTokenInputDecimals } from '@/utils/token-amount-input';
+
+export { getMinimumDueDate, toUnixTimestamp } from '@/utils/dates';
 
 export const STROOPS_PER_USDC = 1_000_000;
 export const MAX_DISCOUNT_RATE_PERCENT = 50;
@@ -50,36 +53,6 @@ export function parseDiscountRateToBps(value: string): number | null {
   }
 
   return Math.round(rate * 100);
-}
-
-export function toUnixTimestamp(date: string): number | null {
-  if (!date) return null;
-
-  const [year, month, day] = date.split('-').map(Number);
-  if (!year || !month || !day) {
-    return null;
-  }
-
-  const parsed = new Date(year, month - 1, day, 0, 0, 0, 0);
-  const timestamp = Math.floor(parsed.getTime() / 1000);
-
-  if (!Number.isFinite(timestamp)) {
-    return null;
-  }
-
-  return timestamp;
-}
-
-export function getMinimumDueDate(): string {
-  const tomorrow = new Date();
-  tomorrow.setDate(tomorrow.getDate() + 1);
-  tomorrow.setHours(0, 0, 0, 0);
-
-  const year = tomorrow.getFullYear();
-  const month = `${tomorrow.getMonth() + 1}`.padStart(2, '0');
-  const day = `${tomorrow.getDate()}`.padStart(2, '0');
-
-  return `${year}-${month}-${day}`;
 }
 
 export function formatAmountFromUnits(value: bigint, decimals = 7, locale = 'en-US'): string {
@@ -158,7 +131,9 @@ export function validateInvoiceForm(
   }
 
   const dueDate = toUnixTimestamp(values.dueDate);
-  const maxDueDateInSeconds = nowInSeconds + 365 * 24 * 60 * 60;
+  // The last selectable date is the UTC calendar day 365 days from now.
+  const maxDay = new Date((nowInSeconds + 365 * 24 * 60 * 60) * 1000).toISOString().slice(0, 10);
+  const maxDueDateInSeconds = toUnixTimestamp(maxDay)!;
   if (!values.dueDate) {
     errors.dueDate = 'Select a valid due date.';
   } else if (dueDate === null) {

@@ -70,7 +70,7 @@ describe('SubmitStepReview', () => {
 
   it('displays the due date value', () => {
     render(<SubmitStepReview form={baseForm} selectedToken={baseToken} />);
-    expect(screen.getByText('2026-12-01')).toBeInTheDocument();
+    expect(screen.getByText('2026-12-01 UTC')).toBeInTheDocument();
   });
 
   it('shows the wallet confirmation reminder notice', () => {

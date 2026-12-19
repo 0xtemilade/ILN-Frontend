@@ -1,4 +1,5 @@
-import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
+import { detectMockBacking, expectNotMockBacked } from '@/test-utils/mock-detection';
 import {
   calculatePerTokenMetrics,
   calculateWeeklyYieldPerToken,
@@ -6,7 +7,6 @@ import {
   getTotalYieldInUSD,
   getTotalFundedInUSD,
   calculateTokenAllocations,
-  TESTNET_EXCHANGE_RATES,
   type TokenYieldMetrics,
 } from '../per-token-yield';
 import type { Invoice } from '../soroban';
@@ -30,6 +30,8 @@ const EURC: ApprovedToken = {
   isAllowed: true,
 } as ApprovedToken;
 
+const PRICES = { USDC: 1, EURC: 1.08 };
+
 const tokenMap = new Map([
   ['USDC_ID', USDC],
   ['EURC_ID', EURC],
@@ -50,13 +52,6 @@ function invoice(overrides: Partial<Invoice> = {}): Invoice {
 }
 
 describe('calculatePerTokenMetrics', () => {
-  beforeEach(() => {
-    vi.spyOn(Math, 'random').mockReturnValue(0.5);
-  });
-  afterEach(() => {
-    vi.restoreAllMocks();
-  });
-
   it('returns an empty array with no invoices', () => {
     expect(calculatePerTokenMetrics([], tokenMap, USDC)).toEqual([]);
   });
@@ -87,7 +82,7 @@ describe('calculatePerTokenMetrics', () => {
     expect(usdcMetrics.totalFunded).toBe(2_000_000n);
     expect(usdcMetrics.totalYieldEarned).toBeGreaterThan(0n);
     expect(usdcMetrics.pendingYield).toBeGreaterThan(0n);
-    expect(usdcMetrics.sparklineData).toHaveLength(7);
+    expect(usdcMetrics.sparklineData).toBeNull(); // no indexed history
   });
 
   it('sorts tokens by total yield earned descending', () => {
@@ -106,6 +101,47 @@ describe('calculatePerTokenMetrics', () => {
       USDC
     );
     expect(result[0].token.symbol).toBe('EURC');
+  });
+});
+
+describe('sparkline data', () => {
+  const now = Date.UTC(2027, 2, 15, 12);
+  const day = 86_400_000;
+  const paid = [
+    invoice({ id: 1n, status: 'Paid', amount: 1_000_000n, discount_rate: 1000 }),
+    invoice({ id: 2n, status: 'Paid', amount: 1_000_000n, discount_rate: 500 }),
+  ];
+  const sparkline = (settledAt: Map<string, number>) =>
+    calculatePerTokenMetrics(paid, tokenMap, USDC, settledAt, now)[0].sparklineData;
+
+  it('accumulates indexed yield by UTC day', () => {
+    const times = new Map([
+      ['1', now - 2 * day],
+      ['2', now],
+    ]);
+    expect(sparkline(times)).toEqual([0, 0, 0, 0, 100_000, 100_000, 150_000]);
+  });
+
+  it('is null when a paid invoice has no indexed event', () => {
+    expect(sparkline(new Map([['1', now]]))).toBeNull();
+  });
+
+  it('is null with fewer than two events in the window', () => {
+    const times = new Map([
+      ['1', now - 30 * day],
+      ['2', now],
+    ]);
+    expect(sparkline(times)).toBeNull();
+  });
+
+  it('is not mock-backed', async () => {
+    const times = new Map([
+      ['1', now - day],
+      ['2', now],
+    ]);
+    const report = await detectMockBacking({ run: () => sparkline(times) });
+    expectNotMockBacked('calculatePerTokenMetrics', report);
+    expect(report.mathRandomCalls).toBe(0);
   });
 });
 
@@ -134,19 +170,8 @@ describe('calculateWeeklyYieldPerToken', () => {
 });
 
 describe('convertToUSD', () => {
-  it('applies the default testnet exchange rate for the token symbol', () => {
-    const usd = convertToUSD(1_000_000n, EURC);
-    expect(usd).toBe(BigInt(Math.round(1 * TESTNET_EXCHANGE_RATES.EURC * 1_000_000)));
-  });
-
-  it('applies a custom rate when provided', () => {
-    const usd = convertToUSD(1_000_000n, USDC, 2);
-    expect(usd).toBe(2_000_000n);
-  });
-
-  it('defaults to a 1:1 rate for unrecognized symbols', () => {
-    const otherToken = { ...USDC, symbol: 'XYZ' } as ApprovedToken;
-    expect(convertToUSD(1_000_000n, otherToken)).toBe(1_000_000n);
+  it('applies the supplied live rate', () => {
+    expect(convertToUSD(1_000_000n, USDC, 2)).toBe(2_000_000n);
   });
 });
 
@@ -178,13 +203,19 @@ describe('getTotalYieldInUSD / getTotalFundedInUSD', () => {
   });
 
   it('converts each token to USD before summing when useUSD is true', () => {
-    const totalYieldUsd = getTotalYieldInUSD(metrics, true);
-    const expected = convertToUSD(100_000n, USDC) + convertToUSD(100_000n, EURC);
+    const totalYieldUsd = getTotalYieldInUSD(metrics, true, PRICES);
+    const expected = convertToUSD(100_000n, USDC, 1) + convertToUSD(100_000n, EURC, 1.08);
     expect(totalYieldUsd).toBe(expected);
   });
 });
 
 describe('calculateTokenAllocations', () => {
+  it('returns null when a price is missing', () => {
+    const metrics = calculatePerTokenMetrics([invoice()], tokenMap, USDC);
+    expect(calculateTokenAllocations(metrics, { USDC: null })).toBeNull();
+    expect(getTotalFundedInUSD(metrics, true)).toBeNull();
+  });
+
   it('computes USD-weighted percentages summing to ~100', () => {
     const metrics: TokenYieldMetrics[] = [
       {
@@ -206,23 +237,26 @@ describe('calculateTokenAllocations', () => {
         paidCount: 0,
       },
     ];
-    const allocations = calculateTokenAllocations(metrics);
+    const allocations = calculateTokenAllocations(metrics, PRICES)!;
     const totalPct = allocations.reduce((sum, a) => sum + a.percentage, 0);
     expect(totalPct).toBeCloseTo(100, 5);
   });
 
   it('returns zero percentages when there is no funded volume', () => {
-    const allocations = calculateTokenAllocations([
-      {
-        token: USDC,
-        totalFunded: 0n,
-        totalYieldEarned: 0n,
-        pendingYield: 0n,
-        yieldPercentage: 0,
-        invoiceCount: 0,
-        paidCount: 0,
-      },
-    ]);
+    const allocations = calculateTokenAllocations(
+      [
+        {
+          token: USDC,
+          totalFunded: 0n,
+          totalYieldEarned: 0n,
+          pendingYield: 0n,
+          yieldPercentage: 0,
+          invoiceCount: 0,
+          paidCount: 0,
+        },
+      ],
+      PRICES
+    )!;
     expect(allocations[0].percentage).toBe(0);
   });
 });

@@ -18,7 +18,7 @@ import LPRiskSummaryPanel from './LPRiskSummaryPanel';
 import LPMaturityExposure from './LPMaturityExposure';
 
 import { claimDefault, getTokenAllowance, Invoice, submitSignedTransaction } from '@/utils/soroban';
-import { formatAddress, formatDate, formatTokenAmount, calculateYield } from '@/utils/format';
+import { formatAddress, formatTokenAmount, calculateYield } from '@/utils/format';
 import { useWatchlist } from '@/hooks/useWatchlist';
 import { usePayerScores } from '@/hooks/usePayerScores';
 import RiskBadge from './RiskBadge';
@@ -44,6 +44,7 @@ import InsurancePoolPanel from './InsurancePoolPanel';
 import { useInsurance } from '@/hooks/useInsurance';
 import LPWidgetLayoutManager from './LPWidgetLayoutManager';
 import { useLPWidgetLayout } from '@/hooks/useLPWidgetLayout';
+import { formatDueDate } from '@/utils/dates';
 
 type Tab = 'discovery' | 'my-funded' | 'watchlist' | 'earnings-history';
 
@@ -446,7 +447,7 @@ export default function LPDashboard() {
       id: 'due_date',
       label: 'Due Date',
       sortable: true,
-      renderCell: (inv) => <span className="text-sm">{formatDate(inv.due_date)}</span>,
+      renderCell: (inv) => <span className="text-sm">{formatDueDate(inv.due_date)}</span>,
     },
     {
       id: 'yield',
@@ -943,7 +944,7 @@ export default function LPDashboard() {
                               {(invoice.discount_rate / 100).toFixed(2)}%
                             </span>
                           </td>
-                          <td className="px-6 py-5 text-sm">{formatDate(invoice.due_date)}</td>
+                          <td className="px-6 py-5 text-sm">{formatDueDate(invoice.due_date)}</td>
                           <td className="px-6 py-5 font-bold text-green-600 dark:text-green-400">
                             <TokenAwareAmount
                               amount={calculateYield(invoice.amount, invoice.discount_rate)}

@@ -2,12 +2,11 @@ import { Invoice } from './soroban';
 import { calculateYield } from './format';
 import type { ApprovedToken } from '@/hooks/useApprovedTokens';
 
-/** Hardcoded testnet exchange rates (clearly marked as approximate) */
-export const TESTNET_EXCHANGE_RATES: Record<string, number> = {
-  USDC: 1.0,
-  EURC: 1.08,
-  XLM: 0.15,
-};
+/** USD price per whole token, keyed by symbol; null when no live price is known. */
+export type TokenPrices = Readonly<Record<string, number | null>>;
+
+const SPARKLINE_DAYS = 7;
+const DAY_MS = 86_400_000;
 
 export interface TokenYieldMetrics {
   token: ApprovedToken;
@@ -17,7 +16,8 @@ export interface TokenYieldMetrics {
   yieldPercentage: number; // Percentage of funded amount
   invoiceCount: number;
   paidCount: number;
-  sparklineData?: number[]; // 7-day trend data for sparkline chart
+  /** Cumulative yield per UTC day for the last 7 days; null when history is insufficient. */
+  sparklineData?: number[] | null;
 }
 
 export interface TokenWeeklyYield {
@@ -32,7 +32,10 @@ export interface TokenWeeklyYield {
 export function calculatePerTokenMetrics(
   invoices: Invoice[],
   tokenMap: Map<string, ApprovedToken>,
-  defaultToken: ApprovedToken | null
+  defaultToken: ApprovedToken | null,
+  /** Settlement time (epoch ms) by invoice id, from indexed `paid` events. */
+  settledAt: ReadonlyMap<string, number> = new Map(),
+  nowMs: number = Date.now()
 ): TokenYieldMetrics[] {
   const groupedByToken = new Map<string, Invoice[]>();
 
@@ -74,7 +77,7 @@ export function calculatePerTokenMetrics(
     const yieldPercentage =
       totalFunded > 0n ? (Number(totalYieldEarned) / Number(totalFunded)) * 100 : 0;
 
-    const sparklineData = generateSparklineData(totalYieldEarned, pendingYield, paidCount);
+    const sparklineData = buildSparkline(tokenInvoices, settledAt, nowMs);
 
     metrics.push({
       token,
@@ -160,17 +163,10 @@ export function calculateWeeklyYieldPerToken(
 }
 
 /**
- * Convert yield amount to USD equivalent using testnet rates
- * @param amount - Amount in smallest unit
- * @param token - Token metadata
- * @param rate - Exchange rate (defaults to testnet rates)
- * @returns Amount in USD
+ * Convert an amount in smallest units to USD (same number of decimals).
+ * @param rate - Live USD price per whole token
  */
-export function convertToUSD(
-  amount: bigint,
-  token: ApprovedToken,
-  rate: number = TESTNET_EXCHANGE_RATES[token.symbol] ?? 1
-): bigint {
+export function convertToUSD(amount: bigint, token: ApprovedToken, rate: number): bigint {
   // Convert amount from smallest unit to token amount
   const divisor = 10n ** BigInt(token.decimals);
   const tokenAmount = Number(amount) / Number(divisor);
@@ -181,54 +177,80 @@ export function convertToUSD(
 }
 
 /**
- * Generate 7-day synthetic sparkline data from actual yield values
+ * Cumulative yield per UTC day from indexed settlement events. O(invoices) time,
+ * O(1) extra space. Returns null unless every paid invoice has a known
+ * settlement time and at least two fall inside the window.
  */
-function generateSparklineData(
-  totalYield: bigint,
-  pendingYield: bigint,
-  paidCount: number
-): number[] {
-  const baseValue = Number(totalYield + pendingYield) || 1;
-  const variance = baseValue * 0.15;
-  const points: number[] = [];
-  for (let i = 0; i < 7; i++) {
-    const dayFraction = (i + 1) / 7;
-    const trend = baseValue * dayFraction * (paidCount > 0 ? 1 : 0.7);
-    // eslint-disable-next-line no-restricted-properties -- Synthetic sparkline pending real portfolio data: https://github.com/Invoice-Liquidity-Network/ILN-Frontend/issues/1499
-    const noise = (Math.random() - 0.5) * variance * 0.3;
-    points.push(Math.max(0, trend + noise));
+function buildSparkline(
+  invoices: Invoice[],
+  settledAt: ReadonlyMap<string, number>,
+  nowMs: number
+): number[] | null {
+  const firstDay = Math.floor(nowMs / DAY_MS) - (SPARKLINE_DAYS - 1);
+  const daily = new Array<number>(SPARKLINE_DAYS).fill(0);
+  let events = 0;
+
+  for (const inv of invoices) {
+    if (inv.status !== 'Paid') continue;
+    const timestamp = settledAt.get(inv.id.toString());
+    if (timestamp === undefined) return null; // A partial series would mislead.
+
+    const day = Math.floor(timestamp / DAY_MS) - firstDay;
+    if (day < 0 || day >= SPARKLINE_DAYS) continue;
+    daily[day] += Number(calculateYield(inv.amount, inv.discount_rate));
+    events++;
   }
-  return points;
+
+  if (events < 2) return null;
+  for (let i = 1; i < SPARKLINE_DAYS; i++) daily[i] += daily[i - 1];
+  return daily;
+}
+
+/** True when every token in the metrics has a live price. */
+export function hasAllPrices(metrics: TokenYieldMetrics[], prices: TokenPrices): boolean {
+  return metrics.every((m) => prices[m.token.symbol] != null);
+}
+
+function sumInUSD(
+  metrics: TokenYieldMetrics[],
+  prices: TokenPrices,
+  field: 'totalYieldEarned' | 'totalFunded'
+): bigint | null {
+  if (!hasAllPrices(metrics, prices)) return null;
+  return metrics.reduce(
+    (sum, m) => sum + convertToUSD(m[field], m.token, prices[m.token.symbol]!),
+    0n
+  );
 }
 
 /**
- * Get total yield across all tokens in USD
+ * Get total yield across all tokens in USD, or null if a price is missing
  */
-export function getTotalYieldInUSD(metrics: TokenYieldMetrics[], useUSD: boolean): bigint {
+export function getTotalYieldInUSD(
+  metrics: TokenYieldMetrics[],
+  useUSD: boolean,
+  prices: TokenPrices = {}
+): bigint | null {
   if (!useUSD) {
     // Return total in native units (approximate as USDC)
     return metrics.reduce((sum, m) => sum + m.totalYieldEarned, 0n);
   }
-
-  return metrics.reduce((sum, m) => {
-    const usdYield = convertToUSD(m.totalYieldEarned, m.token);
-    return sum + usdYield;
-  }, 0n);
+  return sumInUSD(metrics, prices, 'totalYieldEarned');
 }
 
 /**
- * Get total funded across all tokens in USD
+ * Get total funded across all tokens in USD, or null if a price is missing
  */
-export function getTotalFundedInUSD(metrics: TokenYieldMetrics[], useUSD: boolean): bigint {
+export function getTotalFundedInUSD(
+  metrics: TokenYieldMetrics[],
+  useUSD: boolean,
+  prices: TokenPrices = {}
+): bigint | null {
   if (!useUSD) {
     // Return total in native units (approximate as USDC)
     return metrics.reduce((sum, m) => sum + m.totalFunded, 0n);
   }
-
-  return metrics.reduce((sum, m) => {
-    const usdFunded = convertToUSD(m.totalFunded, m.token);
-    return sum + usdFunded;
-  }, 0n);
+  return sumInUSD(metrics, prices, 'totalFunded');
 }
 
 export interface TokenAllocationSlice {
@@ -240,23 +262,33 @@ export interface TokenAllocationSlice {
   percentage: number;
 }
 
-export function calculateTokenAllocations(metrics: TokenYieldMetrics[]): TokenAllocationSlice[] {
-  const totalUsd = metrics.reduce(
-    (sum, metric) => sum + convertToUSD(metric.totalFunded, metric.token),
-    0n
-  );
+/** USD-weighted allocation, or null if any token has no live price. */
+export function calculateTokenAllocations(
+  metrics: TokenYieldMetrics[],
+  prices: TokenPrices
+): TokenAllocationSlice[] | null {
+  if (!hasAllPrices(metrics, prices)) return null;
 
-  return metrics
-    .map((metric) => {
-      const usdEquivalent = convertToUSD(metric.totalFunded, metric.token);
-      return {
-        token: metric.token,
-        name: metric.token.symbol,
-        totalFunded: metric.totalFunded,
-        usdEquivalent,
-        usdAmount: Number(usdEquivalent) / 10 ** metric.token.decimals,
-        percentage: totalUsd > 0n ? (Number(usdEquivalent) / Number(totalUsd)) * 100 : 0,
-      };
-    })
+  const slices = metrics.map((metric) => {
+    const usdEquivalent = convertToUSD(
+      metric.totalFunded,
+      metric.token,
+      prices[metric.token.symbol]!
+    );
+    return {
+      token: metric.token,
+      name: metric.token.symbol,
+      totalFunded: metric.totalFunded,
+      usdEquivalent,
+      usdAmount: Number(usdEquivalent) / 10 ** metric.token.decimals,
+    };
+  });
+  const totalUsd = slices.reduce((sum, slice) => sum + slice.usdAmount, 0);
+
+  return slices
+    .map((slice) => ({
+      ...slice,
+      percentage: totalUsd > 0 ? (slice.usdAmount / totalUsd) * 100 : 0,
+    }))
     .sort((a, b) => b.usdAmount - a.usdAmount);
 }

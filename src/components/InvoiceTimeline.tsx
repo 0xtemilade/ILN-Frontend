@@ -7,6 +7,7 @@ import { NETWORK_NAME } from '@/constants';
 import { getExplorerTxUrl } from '@/utils/explorer';
 import InvoiceStatusBadge from './InvoiceStatusBadge';
 import Link from 'next/link';
+import { formatDueDate } from '@/utils/dates';
 
 interface InvoiceTimelineProps {
   invoices: Invoice[];
@@ -119,7 +120,7 @@ function DetailPanel({ invoice, explorerBaseUrl, network, onClose }: DetailPanel
           <dt className="text-xs font-bold uppercase tracking-wider text-on-surface-variant">
             Due Date
           </dt>
-          <dd className="text-on-surface">{formatDate(invoice.due_date)}</dd>
+          <dd className="text-on-surface">{formatDueDate(invoice.due_date)}</dd>
         </div>
         {invoice.funded_at && (
           <div>
@@ -301,7 +302,7 @@ export default function InvoiceTimeline({
                 >
                   <div className="mb-1 flex items-center justify-between">
                     <time className="font-headline text-xs font-bold uppercase tracking-wider text-primary">
-                      {isFirstInMarker ? event.marker : formatDate(invoice.due_date)}
+                      {isFirstInMarker ? event.marker : formatDueDate(invoice.due_date)}
                     </time>
                     <div className="flex items-center gap-2">
                       <InvoiceStatusBadge status={invoice.status} />

@@ -22,6 +22,7 @@ import {
   __resetHorizonClient,
   TTL,
 } from '@/lib/horizonClient';
+import { formatAmountFromUnits } from '@/utils/invoiceSubmission';
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -248,7 +249,7 @@ describe('fetchNativeXlmBalance', () => {
 
     const balance = await settle(fetchNativeXlmBalance('GXLM'));
 
-    expect(balance).toBe(250.5);
+    expect(balance).toBe(2_505_000_000n);
   });
 
   it('returns 0 for an unfunded account (404)', async () => {
@@ -256,7 +257,21 @@ describe('fetchNativeXlmBalance', () => {
 
     const balance = await settle(fetchNativeXlmBalance('GNEW'));
 
-    expect(balance).toBe(0);
+    expect(balance).toBe(0n);
+  });
+
+  it.each([
+    ['12345678901.1234567', 123456789011234567n, '12,345,678,901.1234567'],
+    ['92233720368.5477580', 922337203685477580n, '92,233,720,368.547758'],
+  ])('keeps %s exact', async (raw, stroops, shown) => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response(JSON.stringify(makeAccount('GBIG', raw)), { status: 200 })
+    );
+
+    const balance = await settle(fetchNativeXlmBalance('GBIG'));
+
+    expect(balance).toBe(stroops);
+    expect(formatAmountFromUnits(balance)).toBe(shown);
   });
 
   it('deduplicates concurrent calls for the same address', async () => {
@@ -271,8 +286,8 @@ describe('fetchNativeXlmBalance', () => {
     );
 
     expect(fetchSpy).toHaveBeenCalledTimes(1);
-    expect(b1).toBe(10);
-    expect(b2).toBe(10);
+    expect(b1).toBe(100_000_000n);
+    expect(b2).toBe(100_000_000n);
   });
 });
 

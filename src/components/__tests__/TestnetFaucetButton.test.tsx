@@ -35,7 +35,7 @@ describe('TestnetFaucetButton', () => {
     addToastMock.mockClear();
     updateToastMock.mockClear();
     getNativeXlmBalanceMock.mockReset();
-    getNativeXlmBalanceMock.mockResolvedValue(0.5);
+    getNativeXlmBalanceMock.mockResolvedValue(5_000_000n);
     fetchMock.mockReset();
     (global as any).fetch = fetchMock;
   });
@@ -59,7 +59,7 @@ describe('TestnetFaucetButton', () => {
   });
 
   it('shows XLM funded and disables the button when the balance is already sufficient', async () => {
-    getNativeXlmBalanceMock.mockResolvedValue(5);
+    getNativeXlmBalanceMock.mockResolvedValue(50_000_000n);
     render(<TestnetFaucetButton />);
     await waitFor(() => expect(screen.getByText('XLM funded')).toBeInTheDocument());
     expect(screen.getByText('XLM funded')).toBeDisabled();
@@ -67,7 +67,7 @@ describe('TestnetFaucetButton', () => {
 
   it('requests funding from the faucet and shows a success toast', async () => {
     fetchMock.mockResolvedValue({ ok: true });
-    getNativeXlmBalanceMock.mockResolvedValueOnce(0.5).mockResolvedValueOnce(10.5);
+    getNativeXlmBalanceMock.mockResolvedValueOnce(5_000_000n).mockResolvedValueOnce(105_000_000n);
     render(<TestnetFaucetButton />);
     await waitFor(() => expect(screen.getByText('Get Testnet XLM')).toBeInTheDocument());
 

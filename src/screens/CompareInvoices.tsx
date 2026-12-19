@@ -10,7 +10,6 @@ import Footer from '@/components/Footer';
 import { getAllInvoices, Invoice, fundInvoice, submitSignedTransaction } from '@/utils/soroban';
 import {
   formatAddress,
-  formatDate,
   formatTokenAmount,
   calculateYield,
   tokenAmountToNumber,
@@ -18,6 +17,7 @@ import {
 import { useApprovedTokens } from '@/hooks/useApprovedTokens';
 import { usePayerScores } from '@/hooks/usePayerScores';
 import RiskBadge from '@/components/RiskBadge';
+import { formatDueDate } from '@/utils/dates';
 
 export default function CompareInvoicesScreen() {
   const searchParams = useSearchParams();
@@ -219,7 +219,7 @@ export default function CompareInvoicesScreen() {
     {
       label: 'Due Date',
       field: 'dueDate',
-      format: (s) => formatDate(s.dueDate),
+      format: (s) => formatDueDate(s.dueDate),
       noHighlight: true,
     },
     { label: 'Payer Score', field: 'score', format: (s) => s.score.toString() },
