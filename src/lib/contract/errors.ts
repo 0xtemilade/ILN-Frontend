@@ -1,5 +1,8 @@
 import { CONTRACT_ERROR_CODES } from './error-codes.generated';
 
+export const ENTRYPOINT_MISSING_PATTERN =
+  /WasmVm.*MissingValue|MissingValue.*WasmVm|non-existent (?:export|function)|missing (?:export|function)/i;
+
 /** Frontend-only codes that are matched by name and have no contract number. */
 type ClientErrorCode =
   | 'InvoiceAlreadyPaid'

@@ -23,6 +23,11 @@ export const invoiceKeys = {
   count: ['invoice-count'] as const,
 };
 
+export const walletKeys = {
+  /** Wallet-derived balances and allowances. */
+  all: ['wallet'] as const,
+};
+
 export const statsKeys = {
   /** Aggregated protocol stats (volume, funded, paid …). */
   all: ['contract-stats'] as const,
@@ -66,8 +71,7 @@ export const capKeys = {
   maxInvoiceAmount: ['protocol-caps', 'max-invoice-amount'] as const,
   tokenVolumeCap: (tokenId?: string | null) =>
     ['protocol-caps', 'token-volume-cap', tokenId ?? ''] as const,
-  summary: (tokenId?: string | null) =>
-    ['protocol-caps', 'summary', tokenId ?? ''] as const,
+  summary: (tokenId?: string | null) => ['protocol-caps', 'summary', tokenId ?? ''] as const,
 };
 
 export const adminKeys = {

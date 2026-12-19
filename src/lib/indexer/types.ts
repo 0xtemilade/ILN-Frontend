@@ -12,6 +12,7 @@ import type { IndexerFreshness } from './freshness';
 export type IndexerResourceName =
   | 'analytics.defaults'
   | 'analytics.funding'
+  | 'invoices'
   | 'invoice.events'
   | 'leaderboard';
 
@@ -21,6 +22,20 @@ export interface IndexerInvoiceEvent {
   timestamp: number;
   actor?: string;
   data?: Record<string, unknown>;
+}
+
+export interface IndexerInvoiceRecord {
+  id: string;
+  freelancer: string;
+  payer: string;
+  amount: string;
+  due_date: string;
+  discount_rate: number;
+  status: string | Record<string, unknown>;
+  funder?: string;
+  funded_at?: string;
+  token?: string;
+  [key: string]: unknown;
 }
 
 export interface IndexerDefaultBucket {
@@ -53,6 +68,7 @@ export interface IndexerLeaderboardEntry {
 export interface IndexerResourceDataMap {
   'analytics.defaults': IndexerDefaultBucket[];
   'analytics.funding': IndexerFundingBucket[];
+  invoices: IndexerInvoiceRecord[];
   'invoice.events': IndexerInvoiceEvent[];
   leaderboard: IndexerLeaderboardEntry[];
 }

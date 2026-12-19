@@ -69,6 +69,7 @@ import {
   RPC_URL,
 } from '@/constants';
 import { isCancellationError } from './transaction-lifecycle';
+import { ENTRYPOINT_MISSING_PATTERN } from '@/lib/contract/errors';
 import {
   findPendingOperation,
   recordPendingTransaction,
@@ -368,9 +369,6 @@ export function isGovernanceUnavailableError(error: unknown): error is Governanc
  * governance support returns (`Error(WasmVm, MissingValue)`), so it is
  * reported as "governance unavailable" rather than as a user-fixable error.
  */
-const ENTRYPOINT_MISSING_PATTERN =
-  /WasmVm.*MissingValue|MissingValue.*WasmVm|non-existent (?:export|function)|missing (?:export|function)/i;
-
 /** Required authorization absent or not satisfiable by the signing account. */
 const UNAUTHORIZED_PATTERN =
   /Error\(Auth[,)]|InvalidAction|require_auth|unauthorized|not authorized|signature .*not .*valid/i;

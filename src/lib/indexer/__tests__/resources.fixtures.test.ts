@@ -5,7 +5,7 @@ import {
   validIndexerPayloads,
 } from '@/mocks/fixtures/indexer';
 import { IndexerError } from '../errors';
-import { INDEXER_RESOURCES } from '../resources';
+import { INDEXER_RESOURCES, resolveIndexerRequest } from '../resources';
 
 function parserFor(name: string) {
   const resource = INDEXER_RESOURCES.find((r) => r.name === name);
@@ -14,6 +14,16 @@ function parserFor(name: string) {
 }
 
 describe('indexer resource parsers × fixture catalogue', () => {
+  it('resolves bounded invoice pages and filters to the existing indexer proxy', () => {
+    const request = resolveIndexerRequest(
+      ['invoices'],
+      new URLSearchParams('cursor=50&limit=100&status=Pending')
+    );
+
+    expect(request.resource.name).toBe('invoices');
+    expect(request.upstreamPath).toBe('/invoices?cursor=50&limit=100&status=Pending');
+  });
+
   it('covers every registered resource', () => {
     expect(INDEXER_RESOURCES.map((r) => r.name).sort()).toEqual([...INDEXER_RESOURCE_NAMES].sort());
     for (const name of INDEXER_RESOURCE_NAMES) {

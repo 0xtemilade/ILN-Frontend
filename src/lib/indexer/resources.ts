@@ -17,6 +17,7 @@ import type {
   IndexerFundingBucket,
   IndexerFundingToken,
   IndexerInvoiceEvent,
+  IndexerInvoiceRecord,
   IndexerLeaderboardEntry,
   IndexerResourceDataMap,
   IndexerResourceName,
@@ -104,6 +105,47 @@ export function parseInvoiceEvent(item: unknown): IndexerInvoiceEvent | null {
     timestamp,
     ...(item.actor ? { actor: item.actor } : {}),
     ...(item.data ? { data: item.data as Record<string, unknown> } : {}),
+  };
+}
+
+function parseInvoiceRecord(item: unknown): IndexerInvoiceRecord | null {
+  if (!isRecord(item)) return null;
+  const id = item.id;
+  const freelancer = item.freelancer ?? item.submitter;
+  const payer = item.payer;
+  const amount = item.amount;
+  const dueDate = item.due_date ?? item.dueDate;
+  const discountRate = item.discount_rate ?? item.discountRate;
+  const status = item.status;
+  const integerLike = (value: unknown) =>
+    (typeof value === 'string' && /^\d{1,40}$/.test(value)) ||
+    (typeof value === 'number' && Number.isSafeInteger(value) && value >= 0);
+
+  if (
+    !integerLike(id) ||
+    typeof freelancer !== 'string' ||
+    typeof payer !== 'string' ||
+    !integerLike(amount) ||
+    !integerLike(dueDate) ||
+    typeof discountRate !== 'number' ||
+    !Number.isFinite(discountRate) ||
+    !(typeof status === 'string' || isRecord(status))
+  ) {
+    return null;
+  }
+
+  return {
+    ...item,
+    id: String(id),
+    freelancer,
+    payer,
+    amount: String(amount),
+    due_date: String(dueDate),
+    discount_rate: discountRate,
+    status,
+    ...(typeof item.funder === 'string' ? { funder: item.funder } : {}),
+    ...(integerLike(item.funded_at) ? { funded_at: String(item.funded_at) } : {}),
+    ...(typeof item.token === 'string' ? { token: item.token } : {}),
   };
 }
 
@@ -202,6 +244,33 @@ const invoiceEvents: IndexerResourceDefinition<'invoice.events'> = {
   parse: (body) => parseRecords(body, parseInvoiceEvent, 'invoice event'),
 };
 
+const invoices: IndexerResourceDefinition<'invoices'> = {
+  name: 'invoices',
+  match: exact('invoices'),
+  query: {
+    cursor: { pattern: /^\d{1,20}$/, default: '0' },
+    limit: { pattern: /^(?:[1-9]|[1-9]\d|100)$/, default: '50' },
+    status: { pattern: /^[A-Za-z]{1,20}$/ },
+    payer: { pattern: /^[A-Za-z0-9]{1,64}$/ },
+    freelancer: { pattern: /^[A-Za-z0-9]{1,64}$/ },
+    funder: { pattern: /^[A-Za-z0-9]{1,64}$/ },
+  },
+  upstreamPath: (params) => {
+    const query = new URLSearchParams(params);
+    return `/invoices?${query.toString()}`;
+  },
+  parse: (body) => {
+    const records = Array.isArray(body)
+      ? body
+      : isRecord(body) && Array.isArray(body.invoices)
+        ? body.invoices
+        : isRecord(body) && Array.isArray(body.data)
+          ? body.data
+          : null;
+    return parseRecords(records, parseInvoiceRecord, 'invoice');
+  },
+};
+
 const leaderboard: IndexerResourceDefinition<'leaderboard'> = {
   name: 'leaderboard',
   match: exact('leaderboard'),
@@ -218,6 +287,7 @@ const leaderboard: IndexerResourceDefinition<'leaderboard'> = {
 export const INDEXER_RESOURCES: readonly IndexerResourceDefinition[] = [
   defaults,
   funding,
+  invoices,
   invoiceEvents,
   leaderboard,
 ] as IndexerResourceDefinition[];

@@ -11,6 +11,7 @@
 import { renderHook, act } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { useTransaction } from '../useTransaction';
+import { invoiceKeys, walletKeys } from '../queries/keys';
 import { GovernanceTxError } from '@/lib/governance-tx';
 import {
   canRetryLifecycleStatus,
@@ -153,7 +154,10 @@ describe('useTransaction lifecycle', () => {
     });
     expect(result.current.lifecycleStatus).toBe('confirmed');
     expect(result.current.txHash).toBe('settle-hash');
-    expect(invalidateQueriesMock).toHaveBeenCalledTimes(1);
+    expect(invalidateQueriesMock.mock.calls.map(([filters]) => filters)).toEqual([
+      { queryKey: invoiceKeys.all },
+      { queryKey: walletKeys.all },
+    ]);
   });
 
   describe('terminal state audit (#1288)', () => {
@@ -402,7 +406,10 @@ describe('useTransaction lifecycle', () => {
       expect(result.current.success).toBe(true);
       expect(result.current.error).toBeNull();
       expect(result.current.txHash).toBe('rpc-confirmed-hash');
-      expect(invalidateQueriesMock).toHaveBeenCalledTimes(1);
+      expect(invalidateQueriesMock.mock.calls.map(([filters]) => filters)).toEqual([
+        { queryKey: invoiceKeys.all },
+        { queryKey: walletKeys.all },
+      ]);
       expect(notifyTxSuccessMock).toHaveBeenCalledTimes(1);
       expect(recordSigningAttemptMock).toHaveBeenCalledWith({
         flow: 'fund_invoice',

@@ -26,6 +26,7 @@ const ACTOR = 'GBRPYHIL2CI3FNQ4BXLFMNDLFJUNPU2HY3ZMFSHONUCEOASW7QC7OX2H';
 export const INDEXER_PROXY_PATHS: Record<IndexerResourceName, string> = {
   'analytics.defaults': 'analytics/defaults?period=12m',
   'analytics.funding': 'analytics/funding?period=30d',
+  invoices: 'invoices?cursor=0&limit=50',
   'invoice.events': 'invoices/7/events',
   leaderboard: 'leaderboard?type=lp&period=all',
 };
@@ -34,6 +35,7 @@ export const INDEXER_PROXY_PATHS: Record<IndexerResourceName, string> = {
 export const INDEXER_UPSTREAM_PATHS: Record<IndexerResourceName, string> = {
   'analytics.defaults': '/analytics/defaults',
   'analytics.funding': '/v1/analytics/funding',
+  invoices: '/invoices',
   'invoice.events': '/invoice/7/events',
   leaderboard: '/leaderboard',
 };
@@ -96,6 +98,17 @@ export const validIndexerPayloads: Record<IndexerResourceName, unknown> = {
       },
     ],
   },
+  invoices: [
+    {
+      id: '7',
+      freelancer: ACTOR,
+      payer: ACTOR,
+      amount: '1500',
+      due_date: '1792108800',
+      discount_rate: 250,
+      status: 'Pending',
+    },
+  ],
   'invoice.events': [
     { type: 'invoice_submitted', timestamp: 1_760_000_000, actor: ACTOR },
     { type: 'funded', timestamp: '2026-10-01T10:00:00Z', actor: ACTOR, data: { amount: '1000' } },
@@ -135,8 +148,26 @@ const validFunding = {
   invoices_funded: 1,
   tokens: [{ symbol: 'USDC', amount: 10 }],
 };
+const validInvoice = {
+  id: '7',
+  freelancer: ACTOR,
+  payer: ACTOR,
+  amount: '1500',
+  due_date: '1792108800',
+  discount_rate: 250,
+  status: 'Pending',
+};
 
 export const malformedIndexerPayloads: MalformedPayloadFixture[] = [
+  // invoices
+  { name: 'invoices: object without records', resource: 'invoices', body: {}, expect: schema },
+  {
+    name: 'invoices: partial records',
+    resource: 'invoices',
+    body: [validInvoice, { ...validInvoice, id: 'not-an-id' }],
+    expect: partial(1, 1),
+  },
+
   // invoice.events
   {
     name: 'events: object instead of list',

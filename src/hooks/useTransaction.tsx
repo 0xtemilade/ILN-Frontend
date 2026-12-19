@@ -2,7 +2,7 @@
 
 import { useState, useCallback, useMemo, useRef, useEffect } from 'react';
 import type { ReactNode } from 'react';
-import { useQueryClient } from '@tanstack/react-query';
+import { useQueryClient, type QueryKey } from '@tanstack/react-query';
 import { Transaction } from '@stellar/stellar-sdk';
 import { submitSignedTransaction } from '@/utils/soroban';
 import { useToast } from '@/context/ToastContext';
@@ -29,6 +29,7 @@ import type { ExpectedTransactionAction } from '@/utils/transactionPattern';
 import type { TokenConfig } from '@/utils/formatTokenAmount';
 import { NETWORK_NAME } from '@/constants';
 import { normalizeWalletNetwork } from '@/utils/network';
+import { governanceKeys, invoiceKeys, walletKeys } from './queries/keys';
 
 type SignTxFn = (
   txXdr: string,
@@ -40,6 +41,7 @@ type TransactionOperation<T> = (signTx: SignTxFn) => Promise<T>;
 
 export interface ExecuteOptions {
   expectedAction?: ExpectedTransactionAction;
+  invalidate?: QueryKey[];
   idempotencyKey?: string;
   title?: string;
   pendingMessage?: string;
@@ -115,6 +117,21 @@ function getOptions(options?: string | ExecuteOptions): ExecuteOptions {
   if (!options) return {};
   return typeof options === 'string' ? { title: options } : options;
 }
+
+const DEFAULT_INVALIDATION_KEYS: Record<ExpectedTransactionAction, readonly QueryKey[]> = {
+  approve: [walletKeys.all],
+  appeal_default: [invoiceKeys.all, walletKeys.all],
+  cancel_invoice: [invoiceKeys.all],
+  cast_vote: [governanceKeys.all],
+  claim_default: [invoiceKeys.all, walletKeys.all],
+  create_proposal: [governanceKeys.all],
+  execute_proposal: [governanceKeys.all],
+  dispute_invoice: [invoiceKeys.all],
+  fund_invoice: [invoiceKeys.all, walletKeys.all],
+  mark_paid: [invoiceKeys.all],
+  submit_invoice: [invoiceKeys.all],
+  veto_proposal: [governanceKeys.all],
+};
 
 export function useTransaction(): UseTransactionResult {
   const { signTx, isConnected, address, networkMismatch, walletNetwork } = useWallet();
@@ -383,7 +400,14 @@ export function useTransaction(): UseTransactionResult {
         });
 
         activeToastIdRef.current = null;
-        queryClient.invalidateQueries();
+        const invalidationKeys =
+          resolvedOptions.invalidate ??
+          (resolvedOptions.expectedAction
+            ? DEFAULT_INVALIDATION_KEYS[resolvedOptions.expectedAction]
+            : [invoiceKeys.all, walletKeys.all]);
+        for (const queryKey of invalidationKeys) {
+          void queryClient.invalidateQueries({ queryKey });
+        }
         notifyTxSuccess();
         return { ok: true, result };
       } catch (err: any) {
