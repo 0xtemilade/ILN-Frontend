@@ -942,9 +942,15 @@ export async function markPaid(payer: string, invoice_id: bigint, amount: bigint
 }
 
 export async function appealDefault(payer: string, invoice_id: bigint, evidence_hash: string) {
+  if (!/^[0-9a-fA-F]{64}$/.test(evidence_hash)) {
+    throw new Error('Appeal evidence hash must be 32 bytes of hexadecimal data');
+  }
   const params: xdr.ScVal[] = [
     nativeToScVal(invoice_id, { type: 'u64' }),
-    nativeToScVal(evidence_hash),
+    nativeToScVal(
+      Uint8Array.from(evidence_hash.match(/.{2}/g)!, (byte) => Number.parseInt(byte, 16)),
+      { type: 'bytes' }
+    ),
   ];
   const account = await server.getAccount(payer);
   const tx = new TransactionBuilder(account, {

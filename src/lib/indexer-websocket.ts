@@ -50,6 +50,7 @@ export function connectIndexerWebSocket(options: IndexerWebSocketOptions): Index
 
   const getReconnectDelay = (attemptNumber: number) => {
     const exponentialDelay = Math.min(maxReconnectDelay, reconnectDelay * 2 ** (attemptNumber - 1));
+    // Jitter prevents reconnect spikes when many clients lose the socket together.
     const jitter = (Math.random() * 2 - 1) * RECONNECT_JITTER_RATIO * exponentialDelay;
     return Math.max(0, Math.round(exponentialDelay + jitter));
   };

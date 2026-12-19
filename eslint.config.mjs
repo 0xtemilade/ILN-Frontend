@@ -8,11 +8,13 @@ import nextVitals from 'eslint-config-next/core-web-vitals';
 import nextTs from 'eslint-config-next/typescript';
 import { requireAsAnyJustification } from './eslint-rules/require-as-any-justification.mjs';
 import { noUncontrolledDefaultValue } from './eslint-rules/no-uncontrolled-defaultvalue.mjs';
+import { noSyntheticDataGenerator } from './eslint-rules/no-synthetic-data-generator.mjs';
 
 const localPlugin = {
   rules: {
     'require-as-any-justification': requireAsAnyJustification,
     'no-uncontrolled-defaultvalue': noUncontrolledDefaultValue,
+    'no-synthetic-data-generator': noSyntheticDataGenerator,
   },
 };
 
@@ -35,6 +37,32 @@ const eslintConfig = defineConfig([
   ]),
   // Prettier integration - must be last to override other configs
   prettierConfig,
+  {
+    files: ['src/**/*.{ts,tsx,js,jsx}', 'app/**/*.{ts,tsx,js,jsx}'],
+    ignores: [
+      '**/__tests__/**',
+      '**/*.test.*',
+      '**/*.spec.*',
+      '**/*.stories.*',
+      'src/test-utils/**',
+      // Random backoff keeps concurrent clients from retrying in lockstep.
+      'src/lib/contract-events.ts',
+      'src/lib/indexer-client.ts',
+      'src/lib/indexer-websocket.ts',
+    ],
+    rules: {
+      'local/no-synthetic-data-generator': 'error',
+      'no-restricted-properties': [
+        'error',
+        {
+          object: 'Math',
+          property: 'random',
+          message:
+            'Do not generate synthetic values in production modules. See CONTRIBUTING.md for the jitter allowlist and issue-linked temporary exceptions.',
+        },
+      ],
+    },
+  },
   {
     // eslint-config-next only registers the react-hooks/jsx-a11y/@typescript-eslint
     // plugins for code files; without a matching `files` glob these rules would

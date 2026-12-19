@@ -208,6 +208,8 @@ export default function LPDashboard() {
         return submitSignedTransaction({ tx, signTx });
       },
       {
+        expectedAction: 'claim_default',
+        idempotencyKey: `claim_default:${address}:${invoice.id.toString()}`,
         title: `Claiming default for #${invoice.id.toString()}...`,
         pendingMessage: 'Waiting for wallet signature...',
         successTitle: 'Default claimed',

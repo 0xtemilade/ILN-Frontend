@@ -145,6 +145,7 @@ export async function setProtocolPaused(
   assertAdminAddress(adminAddress);
   await new Promise((resolve) => setTimeout(resolve, 250));
   protocolPaused = paused;
+  // eslint-disable-next-line no-restricted-properties -- Simulated pause hash pending on-chain implementation: https://github.com/Invoice-Liquidity-Network/ILN-Frontend/issues/1452
   return { txHash: Math.random().toString(16).slice(2, 18), paused };
 }
 

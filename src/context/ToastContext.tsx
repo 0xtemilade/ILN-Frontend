@@ -86,7 +86,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   const [announcement, setAnnouncement] = useState('');
 
   const addToast = useCallback((toast: Omit<ToastMessage, 'id'>) => {
-    const id = Math.random().toString(36).slice(2, 11);
+    const id = crypto.randomUUID();
 
     // Announce to screen readers
     let messageText = '';

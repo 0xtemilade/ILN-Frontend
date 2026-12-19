@@ -98,7 +98,9 @@ function generateMockDefaults(): MonthlyDefaultBucket[] {
       month: 'short',
       year: 'numeric',
     });
+    // eslint-disable-next-line no-restricted-properties -- Synthetic chart pending real data: https://github.com/Invoice-Liquidity-Network/ILN-Frontend/issues/1508
     const funded = Math.floor(Math.random() * 20) + 10;
+    // eslint-disable-next-line no-restricted-properties -- Synthetic chart pending real data: https://github.com/Invoice-Liquidity-Network/ILN-Frontend/issues/1508
     const defaulted = Math.floor(Math.random() * Math.min(3, funded));
     const defaultRate = funded > 0 ? (defaulted / funded) * 100 : 0;
 
@@ -133,6 +135,7 @@ export default function DefaultRateChart() {
       // Only substitute demo data in development; otherwise show an honest
       // "temporarily unavailable" state instead of fabricating metrics.
       if (shouldUseDevMockFallback()) {
+        // eslint-disable-next-line local/no-synthetic-data-generator -- Development sample data pending removal: https://github.com/Invoice-Liquidity-Network/ILN-Frontend/issues/1508
         const mockData = generateMockDefaults();
         const withMA = calculateMovingAverage(mockData, 1);
         setChartData(withMA);

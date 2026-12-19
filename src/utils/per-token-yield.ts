@@ -194,6 +194,7 @@ function generateSparklineData(
   for (let i = 0; i < 7; i++) {
     const dayFraction = (i + 1) / 7;
     const trend = baseValue * dayFraction * (paidCount > 0 ? 1 : 0.7);
+    // eslint-disable-next-line no-restricted-properties -- Synthetic sparkline pending real portfolio data: https://github.com/Invoice-Liquidity-Network/ILN-Frontend/issues/1499
     const noise = (Math.random() - 0.5) * variance * 0.3;
     points.push(Math.max(0, trend + noise));
   }

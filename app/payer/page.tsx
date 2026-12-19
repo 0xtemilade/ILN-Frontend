@@ -7,6 +7,7 @@ import { TokenAmount, TokenIcon } from '@/components/TokenSelector';
 import { useToast } from '@/context/ToastContext';
 import { useWallet } from '@/context/WalletContext';
 import { useApprovedTokens } from '@/hooks/useApprovedTokens';
+import { useTransaction } from '@/hooks/useTransaction';
 import { APPEAL_WINDOW_LEDGERS, formatLedgerWindow, hashEvidence } from '@/utils/evidence';
 import { formatAddress, formatDate, formatTokenAmount } from '@/utils/format';
 import {
@@ -172,6 +173,7 @@ export default function PayerDashboard() {
 function PayerDashboardContent() {
   const { address, isConnected, connect, signTx } = useWallet();
   const { addToast, updateToast } = useToast();
+  const { execute, signingModal } = useTransaction();
   const { tokenMap, defaultToken } = useApprovedTokens();
   const [activeTab, setActiveTab] = useState<PayerTab>('Outstanding');
   const [invoices, setInvoices] = useState<Invoice[]>([]);
@@ -257,30 +259,25 @@ function PayerDashboardContent() {
   const submitAppeal = async () => {
     if (!appealState || !address) return;
     setAppealState({ ...appealState, submitting: true });
-    const toastId = addToast({
-      type: 'pending',
-      title: `Appealing invoice #${appealState.invoice.id}...`,
-    });
-    try {
-      const tx = await appealDefault(address, appealState.invoice.id, appealState.evidenceHash);
-      const { txHash } = await submitSignedTransaction({ tx, signTx });
-      updateToast(toastId, {
-        type: 'success',
-        title: 'Default appealed',
-        txHash,
-      });
+    const { invoice, evidenceHash } = appealState;
+    const result = await execute(
+      async (signTransaction) => {
+        const tx = await appealDefault(address, invoice.id, evidenceHash);
+        return submitSignedTransaction({ tx, signTx: signTransaction });
+      },
+      {
+        expectedAction: 'appeal_default',
+        idempotencyKey: `appeal_default:${address}:${invoice.id.toString()}:${evidenceHash}`,
+        title: `Appealing invoice #${invoice.id.toString()}...`,
+        successTitle: 'Default appealed',
+      }
+    );
+    if (result.ok) {
       setInvoices((current) =>
-        current.map((item) =>
-          item.id === appealState.invoice.id ? { ...item, status: 'Appealed' } : item
-        )
+        current.map((item) => (item.id === invoice.id ? { ...item, status: 'Appealed' } : item))
       );
       setAppealState(null);
-    } catch (error) {
-      updateToast(toastId, {
-        type: 'error',
-        title: 'Appeal failed',
-        message: error instanceof Error ? error.message : 'Transaction rejected',
-      });
+    } else {
       setAppealState({ ...appealState, submitting: false });
     }
   };
@@ -503,6 +500,7 @@ function PayerDashboardContent() {
           onClose={() => !appealState.submitting && setAppealState(null)}
         />
       )}
+      {signingModal}
     </main>
   );
 }

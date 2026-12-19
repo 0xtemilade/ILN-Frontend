@@ -2,6 +2,8 @@
 
 This document lists every canonical page route in the Invoice Liquidity Network (ILN) Frontend, its purpose, the primary consumer, and any active redirects. The authoritative runtime route tree is `app/`; the older `src/app/` tree is retained for legacy tests and experiments and does not add public routes.
 
+For the contract calls behind these routes, see the [contract entry-point coverage matrix](contract-coverage-matrix.md).
+
 ## Analytics vs. Stats
 
 These routes are intentionally distinct:

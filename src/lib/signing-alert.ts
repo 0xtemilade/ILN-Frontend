@@ -73,7 +73,7 @@ export function recordSigningAttempt(params: {
   durationMs?: number;
 }): SigningHealthStatus {
   const attempt: SigningAttempt = {
-    id: `sign-${Date.now()}-${Math.random().toString(16).slice(2, 6)}`,
+    id: `sign-${crypto.randomUUID()}`,
     flow: params.flow,
     success: params.success,
     errorCode: params.errorCode,

@@ -180,6 +180,8 @@ Read [docs/architecture.md](docs/architecture.md) first. Some questions have alr
 Contract-call changes must follow the [contract call checklist](docs/adding-a-contract-call.md).
 It covers the builder, explicit ScVal types, signing preview, error mapping, idempotency,
 cache invalidation, tests, and end-to-end verification.
+Before adding a UI flow, check the [contract entry-point coverage matrix](docs/contract-coverage-matrix.md)
+and refresh its generated references with `node scripts/contract-coverage-matrix.mjs`.
 
 ### Data Fetching and React Query Architecture
 
@@ -241,6 +243,18 @@ Bare `as any` casts silently defeat TypeScript and were the source of a 60+ inst
 We use **ESLint** and **Prettier** to maintain consistent code quality.
 
 #### Linting
+
+Production files under `src/` and `app/` must not call `Math.random()` to
+generate displayed values or transaction identifiers. The ESLint
+`no-restricted-properties` rule enforces this. Use `crypto.randomUUID()` for
+client-side IDs. The only file allowlist is retry jitter in
+`src/lib/contract-events.ts`, `src/lib/indexer-client.ts`, and
+`src/lib/indexer-websocket.ts`; each use carries a reason in a nearby comment.
+Temporary synthetic-data sites carry a line-specific lint suppression and a
+link to the issue that will remove them. New exceptions require the same
+justification and review.
+Calls to functions named `generateMock*` or `generateSynthetic*` are also
+blocked in production modules by `local/no-synthetic-data-generator`.
 
 ```bash
 # Check for linting errors

@@ -138,7 +138,7 @@ export default function InvoiceFilterBar({
     if (!newFilterName.trim() || savedFilters.length >= 10) return;
 
     const newFilter: SavedFilter = {
-      id: crypto.randomUUID ? crypto.randomUUID() : Math.random().toString(),
+      id: crypto.randomUUID(),
       name: newFilterName.trim(),
       filters: { ...filters },
     };

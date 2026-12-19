@@ -26,6 +26,23 @@ const fundTransaction: DecodedTransaction = {
 };
 
 describe('findTransactionPatternMismatches', () => {
+  it.each([
+    ['claim_default', ['address', 'u64']],
+    ['appeal_default', ['u64', 'bytes']],
+  ] as const)('accepts the %s contract payload shape', (action, types) => {
+    const decoded: DecodedTransaction = {
+      ...fundTransaction,
+      operations: [
+        {
+          ...fundTransaction.operations[0],
+          functionName: action,
+          args: types.map((type, index) => ({ name: `arg${index}`, type, value: String(index) })),
+        },
+      ],
+    };
+    expect(findTransactionPatternMismatches(decoded, action)).toEqual([]);
+  });
+
   it('accepts a legitimate transaction for the UI action that initiated it', () => {
     expect(findTransactionPatternMismatches(fundTransaction, 'fund_invoice')).toEqual([]);
   });
@@ -33,8 +50,10 @@ describe('findTransactionPatternMismatches', () => {
   describe('transaction argument schemas', () => {
     it.each<ExpectedTransactionAction>([
       'approve',
+      'appeal_default',
       'cancel_invoice',
       'cast_vote',
+      'claim_default',
       'create_proposal',
       'execute_proposal',
       'dispute_invoice',
