@@ -26,15 +26,9 @@ export interface UseBalancesResult {
   refetch: () => void;
 }
 
-function xlmNumberToUnits(balance: number): bigint {
-  const fixed = balance.toFixed(7);
-  const [whole, fraction = ''] = fixed.split('.');
-  return BigInt(whole) * 10_000_000n + BigInt(fraction.padEnd(7, '0').slice(0, 7));
-}
-
 async function getBalance(address: string, contractId: string): Promise<bigint> {
   if (contractId === TESTNET_XLM_TOKEN_ID && TESTNET_XLM_TOKEN_ID === 'native-xlm') {
-    return xlmNumberToUnits(await getNativeXlmBalance(address));
+    return getNativeXlmBalance(address);
   }
 
   return getTokenBalance(address, contractId);

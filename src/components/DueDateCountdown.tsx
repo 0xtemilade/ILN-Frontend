@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useEffect, useMemo } from 'react';
+import { useLedgerClockOffset } from '@/hooks/useLedgerClock';
 
 interface DueDateCountdownProps {
   dueDate: bigint;
@@ -16,8 +17,8 @@ interface TimeRemaining {
   totalHours: number;
 }
 
-function calculateTimeRemaining(dueDate: bigint): TimeRemaining {
-  const nowMs = Date.now();
+function calculateTimeRemaining(dueDate: bigint, clockOffsetMs: number): TimeRemaining {
+  const nowMs = Date.now() + clockOffsetMs;
   const dueMs = Number(dueDate) * 1000;
   const diffMs = dueMs - nowMs;
 
@@ -80,35 +81,37 @@ export default function DueDateCountdown({
   onClaimDefault,
   showClaimButton = false,
 }: DueDateCountdownProps) {
-  const [time, setTime] = useState<TimeRemaining>(() => calculateTimeRemaining(dueDate));
+  const clockOffsetMs = useLedgerClockOffset();
+  const [time, setTime] = useState<TimeRemaining>(() => calculateTimeRemaining(dueDate, 0));
   const [isTooltipVisible, setIsTooltipVisible] = useState(false);
 
   // Update timer every 60 seconds
   useEffect(() => {
     // Initial calculation
-    setTime(calculateTimeRemaining(dueDate));
+    setTime(calculateTimeRemaining(dueDate, clockOffsetMs));
 
     const intervalId = setInterval(() => {
-      setTime(calculateTimeRemaining(dueDate));
+      setTime(calculateTimeRemaining(dueDate, clockOffsetMs));
     }, 60_000); // 60 seconds
 
     return () => clearInterval(intervalId);
-  }, [dueDate]);
+  }, [dueDate, clockOffsetMs]);
 
   const display = useMemo(() => formatTimeDisplay(time), [time]);
-  const dueDateLocal = useMemo(() => new Date(Number(dueDate) * 1000), [dueDate]);
-
-  const formattedDueDate = useMemo(() => {
-    return dueDateLocal.toLocaleString(undefined, {
-      weekday: 'short',
-      year: 'numeric',
-      month: 'short',
-      day: 'numeric',
-      hour: '2-digit',
-      minute: '2-digit',
-      timeZoneName: 'short',
-    });
-  }, [dueDateLocal]);
+  const formattedDueDate = useMemo(
+    () =>
+      new Date(Number(dueDate) * 1000).toLocaleString('en-US', {
+        weekday: 'short',
+        year: 'numeric',
+        month: 'short',
+        day: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+        timeZone: 'UTC',
+        timeZoneName: 'short',
+      }),
+    [dueDate]
+  );
 
   return (
     <div className="flex items-center gap-3">

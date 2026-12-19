@@ -1,13 +1,7 @@
 'use client';
 
 import { useState, useMemo } from 'react';
-import {
-  formatAddress,
-  formatDate,
-  formatTokenAmount,
-  formatUSDC,
-  calculateYield,
-} from '@/utils/format';
+import { formatAddress, formatTokenAmount, formatUSDC, calculateYield } from '@/utils/format';
 import type { Invoice } from '@/utils/soroban';
 import type { ApprovedToken } from '@/hooks/useApprovedTokens';
 import type { TokenBalanceMap } from '@/hooks/useBalances';
@@ -19,6 +13,9 @@ import DataSourceCaption from './DataSourceCaption';
 import LPTokenMetricsCards from './LPTokenMetricsCards';
 import LPPortfolioAllocationChart from './LPPortfolioAllocationChart';
 import WeeklyYieldChart from './WeeklyYieldChart';
+import { formatDueDate } from '@/utils/dates';
+import { useSettlementTimes } from '@/hooks/useSettlementTimes';
+import { useTokenPrices } from '@/hooks/useTokenPrice';
 
 interface PayerExposure {
   payer: string;
@@ -62,10 +59,9 @@ export default function LPPortfolio({
   const now = Date.now();
 
   // Calculate per-token metrics
-  const perTokenMetrics = useMemo(
-    () => calculatePerTokenMetrics(invoices, tokenMap, defaultToken),
-    [invoices, tokenMap, defaultToken]
-  );
+  const settledAt = useSettlementTimes(invoices);
+  const perTokenMetrics = calculatePerTokenMetrics(invoices, tokenMap, defaultToken, settledAt);
+  const { prices, updatedAt } = useTokenPrices(perTokenMetrics.map((m) => m.token.symbol));
 
   // Calculate payer concentration metrics
   const payerExposures = useMemo((): PayerExposure[] => {
@@ -129,7 +125,7 @@ export default function LPPortfolio({
       id: 'due_date',
       label: 'Due Date',
       sortable: true,
-      renderCell: (inv) => <span>{formatDate(inv.due_date)}</span>,
+      renderCell: (inv) => <span>{formatDueDate(inv.due_date)}</span>,
     },
     {
       id: 'status',
@@ -283,13 +279,17 @@ export default function LPPortfolio({
       {perTokenMetrics.length > 0 && (
         <LPTokenMetricsCards
           metrics={perTokenMetrics}
+          prices={prices}
+          pricesUpdatedAt={updatedAt}
           showUSDEquivalent={showUSDEquivalent}
           onToggleUSD={() => setShowUSDEquivalent(!showUSDEquivalent)}
         />
       )}
 
       {/* Portfolio Allocation Donut */}
-      {perTokenMetrics.length > 0 && <LPPortfolioAllocationChart metrics={perTokenMetrics} />}
+      {perTokenMetrics.length > 0 && (
+        <LPPortfolioAllocationChart metrics={perTokenMetrics} prices={prices} />
+      )}
 
       {/* Weekly Yield Chart */}
       {perTokenMetrics.length > 0 && (

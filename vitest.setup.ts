@@ -56,6 +56,7 @@ vi.mock('@tanstack/react-query', () => ({
     dataUpdatedAt: Date.now(),
     refetch: vi.fn(),
   })),
+  useQueries: vi.fn(() => []),
   useMutation: vi.fn(() => ({
     mutate: vi.fn(),
     isPending: false,

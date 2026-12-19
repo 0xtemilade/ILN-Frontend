@@ -18,6 +18,7 @@ import { useDocumentTitle } from '@/hooks/useDocumentTitle';
 import { NETWORK_NAME } from '@/constants';
 import ActivityFeed from '@/components/ActivityFeed';
 import PartialPaymentModal from '@/components/PartialPaymentModal';
+import { formatDueDate } from '@/utils/dates';
 
 type LoadState = 'loading' | 'success' | 'error';
 
@@ -185,9 +186,7 @@ export default function PayInvoicePage({ params }: { params: Promise<{ id: strin
               <div className="flex justify-between items-center border-b border-outline-variant/10 pb-4">
                 <span className="text-sm text-on-surface-variant font-medium">Due Date</span>
                 <span className="text-sm font-semibold text-on-surface">
-                  {new Date(Number(invoice.due_date) * 1000).toLocaleDateString(undefined, {
-                    dateStyle: 'long',
-                  })}
+                  {formatDueDate(invoice.due_date, 'en-US', { dateStyle: 'long' })}
                 </span>
               </div>
 

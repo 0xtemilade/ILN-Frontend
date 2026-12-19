@@ -88,20 +88,23 @@ describe('SubmitInvoiceForm validation & integer units (#1298)', () => {
     ).toBeInTheDocument();
   });
 
-  it('blocks advancing when referral code contains invalid characters', () => {
+  it('shows a notice for an invalid referral code without blocking', () => {
     render(<SubmitInvoiceForm />);
     fillValidStep1();
 
-    const refInput = screen.getByPlaceholderText('e.g. ILN-FRIEND');
+    const refInput = screen.getByPlaceholderText('e.g. 1A2B3C4D');
     fireEvent.change(refInput, { target: { value: 'BAD REF!' } });
     fireEvent.click(screen.getByRole('button', { name: /continue/i }));
 
-    expect(
-      screen.getByText(
-        'Referral code may only contain letters, numbers, hyphens, and underscores (max 64 characters).'
-      )
-    ).toBeInTheDocument();
-    expect(screen.queryByPlaceholderText('3.00')).not.toBeInTheDocument();
+    expect(screen.getByPlaceholderText('3.00')).toBeInTheDocument();
+  });
+
+  it('labels an ignored referral code', () => {
+    render(<SubmitInvoiceForm />);
+    fireEvent.change(screen.getByPlaceholderText('e.g. 1A2B3C4D'), {
+      target: { value: 'BAD REF!' },
+    });
+    expect(screen.getByText(/This referral code will be ignored/)).toBeInTheDocument();
   });
 
   it('rejects discount rates with more than 2 decimal places or non-numeric suffixes', () => {

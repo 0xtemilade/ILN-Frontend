@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { Invoice } from '@/utils/soroban';
 import { formatAddress, formatDate, formatUSDC } from '@/utils/format';
+import { formatDueDate } from '@/utils/dates';
 
 interface ProfileRecentInvoicesProps {
   invoices: Invoice[];
@@ -48,7 +49,6 @@ export default function ProfileRecentInvoices({ invoices, address }: ProfileRece
             const isSubmitter = invoice.freelancer === address;
             const counterparty = isSubmitter ? invoice.payer : invoice.freelancer;
             const counterpartyLabel = isSubmitter ? 'Payer' : 'Freelancer';
-            const eventDate = invoice.funded_at ?? invoice.due_date;
             return (
               <tr key={invoice.id.toString()}>
                 <td className="px-4 py-4 font-bold text-primary">#{invoice.id.toString()}</td>
@@ -71,7 +71,9 @@ export default function ProfileRecentInvoices({ invoices, address }: ProfileRece
                 <td className="px-4 py-4 font-bold">{formatUSDC(invoice.amount)}</td>
                 <td className="px-4 py-4 text-sm text-on-surface-variant">{invoice.status}</td>
                 <td className="px-4 py-4 text-sm text-on-surface-variant">
-                  {formatDate(eventDate)}
+                  {invoice.funded_at
+                    ? formatDate(invoice.funded_at)
+                    : formatDueDate(invoice.due_date)}
                 </td>
               </tr>
             );

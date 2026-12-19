@@ -26,6 +26,7 @@
  */
 
 import { STELLAR_NETWORK } from '@/constants';
+import { parseAmountToUnits } from '@/utils/invoiceSubmission';
 
 // ─── TTLs ─────────────────────────────────────────────────────────────────────
 
@@ -228,13 +229,17 @@ export function fetchHorizonAccount(address: string): Promise<HorizonAccountData
 // ─── Convenience wrappers ─────────────────────────────────────────────────────
 
 /**
- * Fetch the native XLM balance for an address.
+ * Fetch the native XLM balance for an address, in stroops.
  * Reuses the batched account fetch so multiple callers share one HTTP request.
  */
-export async function fetchNativeXlmBalance(address: string): Promise<number> {
+export async function fetchNativeXlmBalance(address: string): Promise<bigint> {
   const account = await fetchHorizonAccount(address);
   const native = account.balances.find((b) => b.asset_type === 'native');
-  return Number(native?.balance ?? 0);
+  const stroops = parseAmountToUnits(native?.balance ?? '0', 7);
+  if (stroops === null) {
+    throw new Error(`Horizon returned a malformed XLM balance: ${native?.balance}`);
+  }
+  return stroops;
 }
 
 /**

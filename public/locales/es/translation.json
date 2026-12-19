@@ -143,6 +143,7 @@
       "payerLabel": "Dirección Stellar del Pagador",
       "amountLabel": "Monto de Factura (USDC)",
       "dueDateLabel": "Fecha de Vencimiento",
+      "dueDateHelp": "Vence a las 23:59:59 UTC de la fecha seleccionada.",
       "discountLabel": "Tasa de Descuento (%)",
       "discountHint": "El descuento que un Inversor gana por pago anticipado (ej. 5 = 5%).",
       "preview": {

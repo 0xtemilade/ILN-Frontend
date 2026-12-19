@@ -186,7 +186,12 @@ export default function SubmitStepDetails({
             </p>
           ) : null}
         </Field>
-        <Field label="Due date" error={displayErrors.dueDate} errorId="due-date-error">
+        <Field
+          label="Due date"
+          hint="Due at 23:59:59 UTC on the selected date."
+          error={displayErrors.dueDate}
+          errorId="due-date-error"
+        >
           <input
             aria-label="Due date"
             value={form.dueDate}

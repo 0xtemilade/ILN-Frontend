@@ -143,6 +143,7 @@
       "payerLabel": "Payer Stellar Address",
       "amountLabel": "Invoice Amount (USDC)",
       "dueDateLabel": "Due Date",
+      "dueDateHelp": "Due at 23:59:59 UTC on the selected date.",
       "discountLabel": "Discount Rate (%)",
       "discountHint": "The discount an LP earns for early payment (e.g. 5 = 5%).",
       "preview": {

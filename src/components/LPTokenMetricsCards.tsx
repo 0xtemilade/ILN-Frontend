@@ -2,23 +2,35 @@
 
 import React from 'react';
 import { AreaChart, Area, Tooltip, ResponsiveContainer } from 'recharts';
-import { TokenYieldMetrics, TESTNET_EXCHANGE_RATES, convertToUSD } from '@/utils/per-token-yield';
+import {
+  TokenYieldMetrics,
+  type TokenPrices,
+  convertToUSD,
+  hasAllPrices,
+} from '@/utils/per-token-yield';
 import { formatTokenAmount } from '@/utils/format';
 
 interface LPTokenMetricsCardsProps {
   metrics: TokenYieldMetrics[];
+  prices: TokenPrices;
+  pricesUpdatedAt: number | null;
   showUSDEquivalent: boolean;
   onToggleUSD: () => void;
 }
 
 export default function LPTokenMetricsCards({
   metrics,
+  prices,
+  pricesUpdatedAt,
   showUSDEquivalent,
   onToggleUSD,
 }: LPTokenMetricsCardsProps) {
   if (metrics.length === 0) {
     return null;
   }
+
+  const usdAvailable = hasAllPrices(metrics, prices);
+  const showUSD = showUSDEquivalent && usdAvailable;
 
   return (
     <div className="space-y-4">
@@ -29,25 +41,29 @@ export default function LPTokenMetricsCards({
             htmlFor="usd-toggle"
             className="text-sm font-semibold text-on-surface cursor-pointer"
           >
-            Show in USD equivalent (Testnet Rates)
+            Show in USD equivalent
           </label>
-          <span className="text-xs text-on-surface-variant italic">
-            Approximate rates:{' '}
-            {Object.entries(TESTNET_EXCHANGE_RATES)
-              .map(([token, rate]) => `1 ${token} = ${rate} USD`)
-              .join(', ')}
+          <span id="usd-toggle-status" className="text-xs text-on-surface-variant italic">
+            {!usdAvailable
+              ? 'Unavailable: no live price for every token in this portfolio.'
+              : `Prices from CoinGecko${
+                  pricesUpdatedAt ? `, updated ${new Date(pricesUpdatedAt).toLocaleString()}` : ''
+                }`}
           </span>
         </div>
         <button
           id="usd-toggle"
           onClick={onToggleUSD}
-          className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors ${
-            showUSDEquivalent ? 'bg-primary' : 'bg-surface-container'
+          disabled={!usdAvailable}
+          aria-pressed={showUSD}
+          aria-describedby="usd-toggle-status"
+          className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${
+            showUSD ? 'bg-primary' : 'bg-surface-container'
           }`}
         >
           <span
             className={`inline-block h-4 w-4 transform rounded-full bg-on-primary transition-transform ${
-              showUSDEquivalent ? 'translate-x-6' : 'translate-x-1'
+              showUSD ? 'translate-x-6' : 'translate-x-1'
             }`}
           />
         </button>
@@ -56,20 +72,19 @@ export default function LPTokenMetricsCards({
       {/* Token Metrics Cards Grid */}
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
         {metrics.map((metric) => {
-          const yieldEarned = showUSDEquivalent
-            ? convertToUSD(metric.totalYieldEarned, metric.token)
+          const yieldEarned = showUSD
+            ? convertToUSD(metric.totalYieldEarned, metric.token, prices[metric.token.symbol]!)
             : metric.totalYieldEarned;
 
-          const funded = showUSDEquivalent
-            ? convertToUSD(metric.totalFunded, metric.token)
+          const funded = showUSD
+            ? convertToUSD(metric.totalFunded, metric.token, prices[metric.token.symbol]!)
             : metric.totalFunded;
 
-          const pendingYield = showUSDEquivalent
-            ? convertToUSD(metric.pendingYield, metric.token)
+          const pendingYield = showUSD
+            ? convertToUSD(metric.pendingYield, metric.token, prices[metric.token.symbol]!)
             : metric.pendingYield;
 
-          const displaySymbol = showUSDEquivalent ? 'USD' : metric.token.symbol;
-          const displayDecimals = showUSDEquivalent ? 6 : metric.token.decimals;
+          const displaySymbol = showUSD ? 'USD' : metric.token.symbol;
 
           return (
             <div
@@ -99,7 +114,7 @@ export default function LPTokenMetricsCards({
                   <p className="mt-1 font-headline text-lg font-bold text-on-surface">
                     {formatTokenAmount(funded, {
                       symbol: displaySymbol,
-                      decimals: displayDecimals,
+                      decimals: metric.token.decimals,
                     })}
                   </p>
                 </div>
@@ -113,7 +128,7 @@ export default function LPTokenMetricsCards({
                     <span className="text-lg font-bold text-green-700 dark:text-green-400">
                       {formatTokenAmount(yieldEarned, {
                         symbol: displaySymbol,
-                        decimals: displayDecimals,
+                        decimals: metric.token.decimals,
                       })}
                     </span>
                     <span className="text-sm font-semibold text-green-600 dark:text-green-500">
@@ -131,7 +146,7 @@ export default function LPTokenMetricsCards({
                     <p className="mt-1 font-headline text-sm font-bold text-yellow-700 dark:text-yellow-400">
                       {formatTokenAmount(pendingYield, {
                         symbol: displaySymbol,
-                        decimals: displayDecimals,
+                        decimals: metric.token.decimals,
                       })}
                     </p>
                   </div>
@@ -139,7 +154,7 @@ export default function LPTokenMetricsCards({
               </div>
 
               {/* Sparkline */}
-              {metric.sparklineData && metric.sparklineData.length > 0 && (
+              {metric.sparklineData ? (
                 <div className="mt-3 h-12">
                   <ResponsiveContainer width="100%" height="100%">
                     <AreaChart data={metric.sparklineData.map((v, i) => ({ v, i }))}>
@@ -181,12 +196,12 @@ export default function LPTokenMetricsCards({
                         }}
                         formatter={(value: number) => [
                           formatTokenAmount(BigInt(Math.round(value)), {
-                            symbol: displaySymbol,
-                            decimals: displayDecimals,
+                            symbol: metric.token.symbol,
+                            decimals: metric.token.decimals,
                           }),
                           'Value',
                         ]}
-                        labelFormatter={() => '7-Day Trend'}
+                        labelFormatter={() => '7-day cumulative yield'}
                       />
                       <Area
                         type="monotone"
@@ -205,6 +220,8 @@ export default function LPTokenMetricsCards({
                     </AreaChart>
                   </ResponsiveContainer>
                 </div>
+              ) : (
+                <p className="mt-3 text-xs text-on-surface-variant">Not enough history</p>
               )}
             </div>
           );

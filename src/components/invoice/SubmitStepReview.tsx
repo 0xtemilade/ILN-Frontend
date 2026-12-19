@@ -20,7 +20,7 @@ export default function SubmitStepReview({ form, selectedToken }: SubmitStepRevi
       </p>
       <div className="mt-4 space-y-3 text-sm">
         <PreviewRow label="Payer" value={formatMiddle(form.payer)} />
-        <PreviewRow label="Due date" value={form.dueDate || '-'} />
+        <PreviewRow label="Due date" value={form.dueDate ? `${form.dueDate} UTC` : '-'} />
         <PreviewRow
           label="You will receive"
           value={`${preview.payoutFormatted} ${selectedToken?.symbol ?? ''}`.trim()}

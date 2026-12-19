@@ -21,7 +21,7 @@ export interface ProtocolHealth {
   oracleLastUpdatedAt: number;
   contractVersion: string;
   upgradeWindowStartsAt: number;
-  treasuryBalanceXlm: number;
+  treasuryBalanceStroops: bigint;
 }
 
 export type ReadyProposalExecutionResult =
@@ -58,10 +58,10 @@ export function isAdminAddress(address: string | null | undefined) {
 }
 
 export async function fetchProtocolHealth(): Promise<ProtocolHealth> {
-  const [invoices, proposals, treasuryBalanceXlm] = await Promise.all([
+  const [invoices, proposals, treasuryBalanceStroops] = await Promise.all([
     getAllInvoices(),
     fetchProposals(),
-    getNativeXlmBalance(GOVERNANCE_ADMIN_ADDRESS).catch(() => 0),
+    getNativeXlmBalance(GOVERNANCE_ADMIN_ADDRESS).catch(() => 0n),
   ]);
   const now = Math.floor(Date.now() / 1000);
   const disputedInvoices = invoices.filter((invoice) => invoice.status === 'Disputed');
@@ -81,7 +81,7 @@ export async function fetchProtocolHealth(): Promise<ProtocolHealth> {
     contractVersion:
       process.env.NEXT_PUBLIC_CONTRACT_VERSION ?? `testnet:${CONTRACT_ID.slice(0, 8)}`,
     upgradeWindowStartsAt: now + 5 * 24 * 60 * 60,
-    treasuryBalanceXlm,
+    treasuryBalanceStroops,
   };
 }
 

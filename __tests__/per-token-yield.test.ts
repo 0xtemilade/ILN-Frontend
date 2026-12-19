@@ -49,7 +49,7 @@ describe('Per-token yield utilities', () => {
     ]);
 
     const metrics = calculatePerTokenMetrics(invoices, tokenMap, usdcToken);
-    const allocation = calculateTokenAllocations(metrics);
+    const allocation = calculateTokenAllocations(metrics, { USDC: 1, EURC: 1.08 })!;
 
     expect(allocation).toHaveLength(2);
     expect(allocation[0].token.symbol).toBe('EURC');

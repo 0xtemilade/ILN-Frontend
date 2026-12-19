@@ -21,6 +21,7 @@ import {
 } from '@/constants';
 import { parseAmountToUnits, parseDiscountRateToBps, toUnixTimestamp } from './invoiceSubmission';
 import { fetchNativeXlmBalance } from '@/lib/horizonClient';
+import { normalizeReferralCode } from './referrals';
 import { recordPendingTransaction, removePendingTransaction } from '@/lib/pending-transactions';
 
 // ─── RPC & constants ──────────────────────────────────────────────────────────
@@ -132,23 +133,23 @@ function parseStatus(status: unknown): string {
 }
 
 /**
- * Encodes a referral code as a 32-byte value (contract `BytesN<32>`).
- * Codes are ASCII and zero-padded to the fixed 32-byte length.
+ * Encodes a canonical referral code as a 32-byte value (contract `BytesN<32>`).
+ * The 8 ASCII characters are zero-padded, so nothing is ever truncated.
  */
 function encodeReferralCodeBytes(code: string): xdr.ScVal {
   const bytes = new Uint8Array(32);
-  const encoded = new TextEncoder().encode(code);
-  bytes.set(encoded.slice(0, 32), 0);
+  bytes.set(new TextEncoder().encode(code));
   return xdr.ScVal.scvBytes(Buffer.from(bytes));
 }
 
 /**
  * Encodes the contract's `ReferralCode` enum (None | Present(code)).
- * `None` -> empty union (`scvVec(null)`), `Present` -> single-arm union.
+ * An absent or invalid code is `None` -> `scvVec(null)` (#1500).
  */
-function encodeReferralCode(code?: string | null): xdr.ScVal {
-  if (!code) return xdr.ScVal.scvVec(null);
-  return xdr.ScVal.scvVec([encodeReferralCodeBytes(code)]);
+export function encodeReferralCode(code?: string | null): xdr.ScVal {
+  const canonical = code ? normalizeReferralCode(code) : null;
+  if (!canonical) return xdr.ScVal.scvVec(null);
+  return xdr.ScVal.scvVec([encodeReferralCodeBytes(canonical)]);
 }
 
 function extractInvoiceIdFromTransaction(result: unknown): bigint | null {
@@ -412,7 +413,21 @@ export async function getWalletRoles(address: string): Promise<WalletRole[]> {
   return Array.from(roles);
 }
 
-export async function getNativeXlmBalance(address: string): Promise<number> {
+/** Close time (Unix seconds, UTC) of the latest ledger known to Stellar RPC. */
+export async function getLedgerCloseTime(): Promise<number> {
+  // RPC returns `closeTime` as a string; this SDK version does not type it.
+  const { closeTime } = (await server.getLatestLedger()) as rpc.Api.GetLatestLedgerResponse & {
+    closeTime?: string;
+  };
+  const seconds = Number(closeTime);
+  if (!Number.isFinite(seconds) || seconds <= 0) {
+    throw new Error('RPC server did not report a ledger close time.');
+  }
+  return seconds;
+}
+
+/** Native XLM balance in stroops. */
+export async function getNativeXlmBalance(address: string): Promise<bigint> {
   return fetchNativeXlmBalance(address);
 }
 
@@ -1230,8 +1245,11 @@ export interface ReferralStats {
 // ... existing code ...
 
 export async function getReferralStats(code: string): Promise<ReferralStats> {
+  const canonical = normalizeReferralCode(code);
+  if (!canonical) return { total_invoices: 0, total_volume: 0n };
+
   try {
-    const params: xdr.ScVal[] = [encodeReferralCodeBytes(code)];
+    const params: xdr.ScVal[] = [encodeReferralCodeBytes(canonical)];
     const callResult = await server.simulateTransaction(
       buildReadTransaction(CONTRACT_ID, 'get_referral_stats', params)
     );

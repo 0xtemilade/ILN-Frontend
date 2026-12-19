@@ -38,6 +38,7 @@ import {
 } from '@/utils/token-amount-input';
 import { submitInvoiceTransaction } from '@/utils/soroban';
 import { useToast } from '@/context/ToastContext';
+import { isValidReferralCode, normalizeReferralCode } from '@/utils/referrals';
 
 const INITIAL_FORM: InvoiceFormValues = {
   payer: '',
@@ -71,7 +72,6 @@ interface SubmitInvoiceFormProps {
   prefillId?: string;
 }
 
-const REFERRAL_CODE_PATTERN = /^[A-Za-z0-9_-]{1,64}$/;
 const DISCOUNT_RATE_PATTERN = /^\d+(\.\d{1,2})?$/;
 
 function isValidCalendarDate(date: string): boolean {
@@ -141,7 +141,14 @@ export default function SubmitInvoiceForm({ initialValues, prefillId }: SubmitIn
   const [submittedInvoiceId, setSubmittedInvoiceId] = useState<string | null>(null);
   const [lastTxHash, setLastTxHash] = useState<string | null>(null);
   // Optional referral code — captured client-side; passed to the contract.
-  const [referralCode, setReferralCode] = useState(() => searchParams.get('ref') ?? '');
+  // An invalid `?ref=` value is dropped, with a notice, instead of entering the form.
+  const [referralCode, setReferralCode] = useState(
+    () => normalizeReferralCode(searchParams.get('ref') ?? '') ?? ''
+  );
+  const [showRefNotice, setShowRefNotice] = useState(() => {
+    const ref = searchParams.get('ref');
+    return Boolean(ref) && !isValidReferralCode(ref!);
+  });
   const redirectTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(
@@ -179,10 +186,11 @@ export default function SubmitInvoiceForm({ initialValues, prefillId }: SubmitIn
   const [addressBookQuery, setAddressBookQuery] = useState('');
   const [highlightedIndex, setHighlightedIndex] = useState(-1);
 
-  const trimmedReferralCode = referralCode.trim();
-  const referralError =
-    trimmedReferralCode && !REFERRAL_CODE_PATTERN.test(trimmedReferralCode)
-      ? 'Referral code may only contain letters, numbers, hyphens, and underscores (max 64 characters).'
+  const canonicalReferralCode = normalizeReferralCode(referralCode);
+  // Informational only: an invalid code never blocks submission.
+  const referralNotice =
+    referralCode.trim() && !canonicalReferralCode
+      ? 'This referral code will be ignored. Codes are 8 characters using 0-9 and A-F.'
       : undefined;
 
   const validationErrors = useMemo(() => {
@@ -244,8 +252,7 @@ export default function SubmitInvoiceForm({ initialValues, prefillId }: SubmitIn
     !validationErrors.payer &&
     !validationErrors.amount &&
     !validationErrors.dueDate &&
-    !validationErrors.wallet &&
-    !referralError;
+    !validationErrors.wallet;
   const isStep2Valid = !validationErrors.tokenId && !validationErrors.discountRate;
   const isFormValid = isStep1Valid && isStep2Valid;
 
@@ -356,7 +363,6 @@ export default function SubmitInvoiceForm({ initialValues, prefillId }: SubmitIn
       !selectedToken ||
       selectedToken.isAllowed === false ||
       form.payer.trim() === address ||
-      referralError ||
       amount === null ||
       amount <= 0n ||
       dueDate === null ||
@@ -382,7 +388,7 @@ export default function SubmitInvoiceForm({ initialValues, prefillId }: SubmitIn
           discountRate,
           signTx,
           token: selectedToken.contractId,
-          referralCode: trimmedReferralCode,
+          referralCode: canonicalReferralCode ?? undefined,
         }),
       {
         expectedAction: 'submit_invoice',
@@ -413,10 +419,9 @@ export default function SubmitInvoiceForm({ initialValues, prefillId }: SubmitIn
     setLastTxHash(result.result.txHash);
 
     // Best-effort per-invoice referral attribution. Never block on failure.
-    const trimmedReferral = referralCode.trim();
-    if (trimmedReferral) {
+    if (canonicalReferralCode) {
       try {
-        window.localStorage.setItem(`iln-referral-${invoiceId}`, trimmedReferral);
+        window.localStorage.setItem(`iln-referral-${invoiceId}`, canonicalReferralCode);
       } catch {
         // localStorage may be unavailable (private mode); attribution is best-effort.
       }
@@ -682,7 +687,12 @@ export default function SubmitInvoiceForm({ initialValues, prefillId }: SubmitIn
                       </p>
                     ) : null}
                   </Field>
-                  <Field label="Due date" error={displayErrors.dueDate} errorId="due-date-error">
+                  <Field
+                    label="Due date"
+                    hint="Due at 23:59:59 UTC on the selected date."
+                    error={displayErrors.dueDate}
+                    errorId="due-date-error"
+                  >
                     <input
                       aria-label="Due date"
                       value={form.dueDate}
@@ -696,17 +706,29 @@ export default function SubmitInvoiceForm({ initialValues, prefillId }: SubmitIn
                     />
                   </Field>
                 </div>
+                {showRefNotice ? (
+                  <div role="status" className="flex items-start justify-between gap-3 text-sm">
+                    <p>The referral code in this link is invalid and was ignored.</p>
+                    <button
+                      type="button"
+                      className="font-bold text-primary"
+                      onClick={() => setShowRefNotice(false)}
+                    >
+                      Dismiss
+                    </button>
+                  </div>
+                ) : null}
                 <Field
                   label="Referral code (optional)"
                   tooltip="If someone referred you to the network, enter their referral code here. Optional."
                   hint="Leave blank if you don't have one."
-                  error={referralError}
+                  error={referralNotice}
                 >
                   <input
                     value={referralCode}
                     onChange={(event) => setReferralCode(event.target.value)}
                     className="w-full rounded-2xl bg-surface-container-low px-4 py-3.5 text-sm border border-outline-variant/15 focus:border-primary focus:ring-2 focus:ring-primary/20 outline-none"
-                    placeholder="e.g. ILN-FRIEND"
+                    placeholder="e.g. 1A2B3C4D"
                     autoComplete="off"
                     spellCheck={false}
                   />
@@ -785,7 +807,7 @@ export default function SubmitInvoiceForm({ initialValues, prefillId }: SubmitIn
                 </p>
                 <div className="mt-4 space-y-3 text-sm">
                   <PreviewRow label="Payer" value={formatMiddle(form.payer)} />
-                  <PreviewRow label="Due date" value={form.dueDate || '-'} />
+                  <PreviewRow label="Due date" value={form.dueDate ? `${form.dueDate} UTC` : '-'} />
                   <PreviewRow
                     label="You will receive"
                     value={`${preview.payoutFormatted} ${selectedToken?.symbol ?? ''}`.trim()}

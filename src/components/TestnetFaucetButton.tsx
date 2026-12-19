@@ -4,19 +4,20 @@ import { useEffect, useState } from 'react';
 import { STELLAR_NETWORK } from '@/constants';
 import { useToast } from '@/context/ToastContext';
 import { useWallet } from '@/context/WalletContext';
+import { formatAmountFromUnits } from '@/utils/invoiceSubmission';
 import { getNativeXlmBalance } from '@/utils/soroban';
 
-const MINIMUM_XLM_BALANCE = 2;
+const MINIMUM_XLM_STROOPS = 20_000_000n; // 2 XLM
 
 export default function TestnetFaucetButton() {
   const { address, isConnected, networkMismatch } = useWallet();
   const { addToast, updateToast } = useToast();
-  const [xlmBalance, setXlmBalance] = useState<number | null>(null);
+  const [xlmBalance, setXlmBalance] = useState<bigint | null>(null);
   const [isLoadingBalance, setIsLoadingBalance] = useState(false);
   const [isFunding, setIsFunding] = useState(false);
 
   const isTestnet = STELLAR_NETWORK.toLowerCase() === 'testnet';
-  const hasSufficientBalance = xlmBalance !== null && xlmBalance >= MINIMUM_XLM_BALANCE;
+  const hasSufficientBalance = xlmBalance !== null && xlmBalance >= MINIMUM_XLM_STROOPS;
 
   useEffect(() => {
     let cancelled = false;
@@ -61,16 +62,14 @@ export default function TestnetFaucetButton() {
         throw new Error(message || 'Friendbot request failed.');
       }
 
-      const previousBalance = xlmBalance ?? 0;
+      const previousBalance = xlmBalance ?? 0n;
       const nextBalance = await getNativeXlmBalance(address);
-      const fundedAmount = Math.max(0, nextBalance - previousBalance);
+      const fundedAmount = nextBalance > previousBalance ? nextBalance - previousBalance : 0n;
       setXlmBalance(nextBalance);
       updateToast(toastId, {
         type: 'success',
         title: 'Testnet XLM received',
-        message: `Funded ${fundedAmount.toFixed(2)} XLM. Current balance: ${nextBalance.toFixed(
-          2
-        )} XLM.`,
+        message: `Funded ${formatAmountFromUnits(fundedAmount)} XLM. Current balance: ${formatAmountFromUnits(nextBalance)} XLM.`,
       });
     } catch (error) {
       updateToast(toastId, {
@@ -91,7 +90,7 @@ export default function TestnetFaucetButton() {
       className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm font-bold text-on-surface transition-colors hover:bg-surface-container-highest disabled:cursor-not-allowed disabled:opacity-55"
       title={
         hasSufficientBalance
-          ? `Wallet already has ${xlmBalance.toFixed(2)} XLM`
+          ? `Wallet already has ${formatAmountFromUnits(xlmBalance)} XLM`
           : 'Request testnet XLM from Stellar Friendbot'
       }
     >
